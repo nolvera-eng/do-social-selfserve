@@ -199,3 +199,14 @@ input[type="range"] { display: block; width: 100%; margin: 6px 0 0; accent-color
 .count.over { color: var(--warn-ink); }
 .note { margin: -4px 0 0; color: var(--ink-3); font-size: 11.5px; line-height: 1.45; }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* kraken-extras: five templates in one row, the screenshot preview, and the pre-download confirmations. */
+.segmented.tight button { padding: 6px 2px; font-size: 11.5px; }
+.swatches { flex-wrap: wrap; gap: 12px; }
+.shot-preview { height: 96px; padding: 0; overflow: hidden; }
+.shot-preview img { width: 100%; height: 100%; max-height: none; object-fit: cover; object-position: top; }
+.entry .note { margin: 0; }
+.consents { display: grid; gap: 6px; margin-top: 6px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.check-head.plain { color: var(--ink); }
+.consent { display: flex; align-items: flex-start; gap: 8px; color: var(--ink-2); font-size: 12.5px; cursor: pointer; }
+.consent input { margin: 3px 0 0; accent-color: var(--accent); }

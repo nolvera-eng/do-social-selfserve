@@ -70,6 +70,20 @@ const TEMPLATES = {
       promo: { name: "Promo", fields: ["partner", "headline", "label", "pills"] },
     },
   },
+  product: {
+    name: "Product launch",
+    variants: {
+      shot: { name: "Screenshot", fields: ["eyebrow", "headline", "body", "shot"] },
+      terminal: { name: "Terminal", fields: ["eyebrow", "headline", "terminal"] },
+    },
+  },
+  customer: {
+    name: "Customer story",
+    variants: {
+      quote: { name: "Quote", fields: ["eyebrow", "quote", "person", "partner"] },
+      stat: { name: "Stat", fields: ["eyebrow", "stat", "statLabel", "bars", "person", "partner"] },
+    },
+  },
 };
 
 // Copy is kept per template, so each layout of a template shows the same post. It's sample copy that makes
@@ -92,11 +106,25 @@ const DEFAULT_COPY = {
     label: "Available through:",
     pills: "Serverless Inference\nInference Router",
   },
+  product: {
+    eyebrow: "Public preview",
+    headline: "Run agents next to your app",
+    body: "Your code, data and models on one platform.",
+    terminal: "doctl apps create --spec .do/app.yaml\nBuilding app… done\nLive at sample-app.ondigitalocean.app",
+  },
+  customer: {
+    eyebrow: "Customer story",
+    quote: "Moving inference to DigitalOcean let a small team ship features instead of managing GPUs.",
+    person: "Alex Rivera\nHead of Engineering, Example Co.",
+    stat: "42%",
+    statLabel: "lower inference cost",
+    bars: "Before the move | 1×\nOn DigitalOcean | 1.7×",
+  },
 };
 
 const state = {
   template: "event",
-  variant: { event: "cohosts", model: "list", partner: "horizontal" },
+  variant: { event: "cohosts", model: "list", partner: "horizontal", product: "shot", customer: "quote" },
   copy: structuredClone(DEFAULT_COPY),
   partner: { name: "Nvidia", file: "nvidia.svg", img: null }, // placeholder until replaced
   partnerScale: 100, // partner logo size, % of the layout's default
@@ -114,6 +142,12 @@ const state = {
     { label: "Featured speaker", name: "Sam Rivera", title: "SVP of AI", img: null },
   ],
   look: "kraken", // "kraken" or "original"; see PALETTES
+  atmo: "terrain", // background: "terrain" (generated), "glow" or "mountain" (kraken's layer stack)
+  mountain: 1, // which mountain, within the color's family
+  customer: { name: "", img: null }, // the customer's logo on customer stories
+  shot: null, // the product screenshot (an image), or null for the placeholder interface
+  music: null, // { name, buffer } for the video's sound, or null for a silent track
+  consent: {}, // the pre-download confirmations ticked, per layout
   bg: "terrain",
   theme: "foam",
   format: "square", // "square" (1080 × 1080) or "landscape" (1920 × 1080)
@@ -183,8 +217,8 @@ function fit(ctx, text, { weight, size, min, maxWidth, maxLines, family = SANS, 
 // "fade" fades it in, "rise" also slides it up into place. `reveal.t` is the time in seconds since
 // the entrance started; Infinity draws everything in place.
 const TEXT_ANIM = { stagger: 0.12, duration: 0.9, rise: 36, clip: 6 };
-const reveal = { i: 0, t: Infinity, count: 0 };
-const revealEnd = () => Math.max(0, reveal.count - 1) * TEXT_ANIM.stagger + TEXT_ANIM.duration;
+const reveal = { i: 0, t: Infinity, count: 0, end: 0 };
+const revealEnd = () => Math.max(Math.max(0, reveal.count - 1) * TEXT_ANIM.stagger + TEXT_ANIM.duration, reveal.end);
 function el(ctx, fn) {
   const i = reveal.i++;
   if (state.textAnim === "none" || reveal.t === Infinity) return fn();
@@ -362,6 +396,26 @@ function photo(ctx, img, x, y, s) {
   ctx.stroke();
 }
 
+// Content motion: pieces that keep building after they enter, the way the feed's videos do. Numbers count
+// up, bars grow, typed text appears letter by letter. `fn` gets p from 0 to 1; still images use p = 1.
+const BUILD = { count: 1.4, bar: 1.1, type: 0.035 }; // seconds (type: per character)
+const easeOut = (p) => 1 - (1 - p) ** 3;
+function build(ctx, seconds, fn) {
+  const start = reveal.i * TEXT_ANIM.stagger + TEXT_ANIM.duration * 0.4;
+  reveal.end = Math.max(reveal.end, start + seconds);
+  const live = state.textAnim !== "none" && reveal.t !== Infinity;
+  const p = live ? Math.min(1, Math.max(0, (reveal.t - start) / seconds)) : 1;
+  return el(ctx, () => fn(p));
+}
+// "42%", "3.5×", "$1.2M" or "30M+" partway through counting up: the number scales, the rest stays.
+function countText(value, p) {
+  const m = /^(\D*?)(\d[\d,]*(?:\.\d+)?)(.*)$/s.exec(value.trim());
+  if (!m || p >= 1) return value;
+  const decimals = (m[2].split(".")[1] || "").length;
+  const n = parseFloat(m[2].replace(/,/g, "")) * easeOut(p);
+  return m[1] + n.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: m[2].includes(",") }) + m[3];
+}
+
 const pillsOf = (copy) => (copy.pills || "").split("\n").map((t) => t.trim()).filter(Boolean).map((t) => t.toUpperCase());
 
 // ---- Background ----
@@ -371,7 +425,12 @@ const THEMES = {
   foam: { bg: [0, 21, 21], fill: [0, 24, 25], fillLit: [22, 58, 60], wire: [80, 140, 150], wireLit: [16, 25, 25] },
   algae: { bg: [0, 21, 21], fill: [4, 23, 19], fillLit: [46, 54, 22], wire: [115, 130, 52], wireLit: [20, 25, 14] },
   lilac: { bg: [0, 21, 21], fill: [6, 22, 24], fillLit: [50, 36, 48], wire: [150, 104, 138], wireLit: [27, 22, 26] },
+  coral: { bg: [0, 21, 21], fill: [8, 20, 20], fillLit: [62, 34, 26], wire: [168, 86, 64], wireLit: [26, 18, 14] },
+  cerulean: { bg: [0, 21, 21], fill: [2, 20, 28], fillLit: [18, 46, 78], wire: [70, 125, 185], wireLit: [20, 26, 34] },
 };
+// In the kraken look each color also sets the accent (eyebrows, pills, highlights): the -200 step of its ramp.
+const ACCENTS = { foam: [111, 224, 237], algae: [195, 206, 133], lilac: [213, 179, 201], coral: [216, 144, 126], cerulean: [141, 186, 241] };
+const accentRGB = () => (state.look === "kraken" ? ACCENTS[state.theme] : [127, 224, 228]).join(", ");
 const rgb = (base, add, k) => base.map((v, i) => Math.round(v + add[i] * k)).join(", ");
 // A field of jittered triangles lifted by layered noise, seen from above in perspective, shaded
 // by a low light and fading into the dark at the top. Each seed is a different stretch of terrain.
@@ -495,8 +554,90 @@ function terrain(seed) {
   return c;
 }
 
+// ---- Kraken backgrounds ----
+// "Glow" and "Mountain" follow kraken's static layer stack: page gradient, bloom, dot grid and, for Mountain,
+// a mountain from the kraken library. The color picks the gradient and the mountain family together, so they
+// can't clash (kraken pairs its warm gradients with mountain-03 and the cool ones with the v-series). The
+// mountain images aren't in this repo: put them in atmosphere/ with a manifest.json to turn Mountain on.
+const GRADIENTS = { foam: "#13302e", algae: "#3d401f", coral: "#421d14", lilac: "#2f1e2b", cerulean: "#0c3158" }; // deep-300, then terminal, coral, violet and cerulean -800
+const MOUNTAIN_FILTERS = {
+  foam: "brightness(0.5) sepia(1) hue-rotate(160deg) saturate(0.5)",
+  algae: "brightness(0.5) sepia(1) hue-rotate(30deg) saturate(0.6)",
+  coral: "brightness(0.5) sepia(1) hue-rotate(345deg) saturate(0.6)",
+  lilac: "brightness(0.5) sepia(1) hue-rotate(285deg) saturate(0.5)",
+  cerulean: "brightness(0.5) sepia(1) hue-rotate(195deg) saturate(0.7)",
+};
+const WARM = new Set(["algae", "coral", "lilac"]);
+const MOUNTAINS = { manifest: null, images: new Map() };
+const terrainMoving = () => state.atmo === "terrain" && state.bg === "animated";
+function mountainsFor(theme) {
+  const m = MOUNTAINS.manifest;
+  if (!m) return [];
+  return WARM.has(theme) ? m.warm : m.cool.filter((a) => a.family === (theme === "cerulean" ? "blue" : "teal"));
+}
+async function loadMountains() {
+  try {
+    const m = await (await fetch("atmosphere/manifest.json")).json();
+    await Promise.all([...m.cool, ...m.warm].map(async (a) => MOUNTAINS.images.set(a.file, await loadImage(`atmosphere/${a.file}`))));
+    MOUNTAINS.manifest = m;
+  } catch {
+    MOUNTAINS.manifest = null;
+  }
+}
+function drawAtmosphere(ctx) {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, "#000000");
+  g.addColorStop(1, GRADIENTS[state.theme]);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  // Bloom: kraken's radial glow, an ellipse on the bottom edge (foam-100, foam-300, algae-500, then clear)
+  // at 40%, at the 1.35× storyboard scale.
+  ctx.save();
+  const rx = W * 1.35, ry = H * 0.44;
+  ctx.globalAlpha = 0.4;
+  ctx.translate(W / 2, H);
+  ctx.scale(rx, ry);
+  const b = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+  b.addColorStop(0, "rgba(201, 238, 242, 0.75)");
+  b.addColorStop(0.1, "rgba(48, 203, 217, 0.6)");
+  b.addColorStop(0.5, "rgba(135, 155, 66, 0.3)");
+  b.addColorStop(1, "rgba(0, 0, 0, 0)");
+  ctx.fillStyle = b;
+  ctx.fillRect(-W / 2 / rx, -H / ry, W / rx, H / ry);
+  ctx.restore();
+  // Dot grid: a foam-200 dot every 70px at 30%, fading out toward the bottom.
+  for (let y = 35; y < H; y += 70) {
+    ctx.fillStyle = `rgba(111, 224, 237, ${(0.3 * (1 - y / H)).toFixed(3)})`;
+    for (let x = 35; x < W; x += 70) { ctx.beginPath(); ctx.arc(x, y, 1.1, 0, Math.PI * 2); ctx.fill(); }
+  }
+  if (state.atmo === "mountain") drawMountain(ctx);
+}
+function drawMountain(ctx) {
+  const list = mountainsFor(state.theme);
+  if (!list.length) return;
+  const a = list[(state.mountain - 1) % list.length], img = MOUNTAINS.images.get(a.file);
+  if (!img) return;
+  ctx.save();
+  if (a.shift) {
+    // A v-series mountain: pre-colored, at 75% (50% if it fills the whole height), shifted down by kraken's
+    // per-format calibration so the peaks land where they were tuned.
+    const h = (W * img.height) / img.width, shift = a.shift[wide() ? "landscape" : "square"] / 100;
+    ctx.globalAlpha = a.fullHeight ? 0.5 : 0.75;
+    ctx.drawImage(img, 0, H - h + h * shift, W, h);
+  } else {
+    // mountain-03: tinted to the gradient's color family and overlaid at 50%.
+    const w = W * (wide() ? 1 : 1.4), h = (w * img.height) / img.width;
+    ctx.filter = MOUNTAIN_FILTERS[state.theme];
+    ctx.globalCompositeOperation = "overlay";
+    ctx.globalAlpha = 0.5;
+    ctx.drawImage(img, (W - w) / 2, H - h * (wide() ? 0.5 : 0.75), w, h);
+  }
+  ctx.restore();
+}
+
 function drawBackground(ctx) {
-  if (state.bg === "animated" && animFrame) { ctx.drawImage(animFrame, 0, 0); fadeTop(ctx); }
+  if (state.atmo !== "terrain") drawAtmosphere(ctx);
+  else if (terrainMoving() && animFrame) { ctx.drawImage(animFrame, 0, 0); fadeTop(ctx); }
   else ctx.drawImage(terrain(state.seed), 0, 0);
   ctx.fillStyle = `rgba(${THEMES[state.theme].bg.join(", ")}, ${state.shade / 100})`;
   ctx.fillRect(0, 0, W, H);
@@ -527,10 +668,38 @@ function drawFrame(ctx) {
 // of their box, and logos with color or too dark are warnings. Nothing is ever cut to make it fit.
 const SAFE = 30; // the frame line, px from each edge
 let checking = false, container = null, layoutBoxes = [], pendingNotes = [], fitNotes = [], fitBlocked = false, lastCheck = "";
+let consentMissing = false;
+
+// Before a download the tool asks for what kraken asks for (hard rule 7): that the partner or customer
+// approved using their logo, and that legal cleared customer names, quotes, numbers and prices.
+function consentsNeeded() {
+  const t = state.template, fields = variantInfo().fields, copy = state.copy[t], need = [];
+  if ((fields.includes("partner") && slot().img) || (fields.includes("cohosts") && state.cohosts.some((m) => m.img))) need.push(["logos", "The partner or customer has approved using their logo here."]);
+  const text = fields.map((f) => copy[f] || "").join(" ");
+  if (t === "customer" || /\d\s*(%|×)|\d+x\b|\$\s?\d|\bfree\b/i.test(text)) need.push(["legal", "Legal has cleared the names, quotes, numbers and prices in this post."]);
+  return need;
+}
+function showConsents(list) {
+  const need = consentsNeeded(), at = `${state.template}/${state.variant[state.template]}`;
+  consentMissing = need.some(([key]) => !state.consent[`${at}/${key}`]);
+  if (!list || !need.length) return;
+  const box = Object.assign(document.createElement("div"), { className: "consents" });
+  box.append(Object.assign(document.createElement("p"), { className: "check-head plain", textContent: "Before you download" }));
+  for (const [key, text] of need) {
+    const row = Object.assign(document.createElement("label"), { className: "consent" });
+    const input = Object.assign(document.createElement("input"), { type: "checkbox", checked: !!state.consent[`${at}/${key}`] });
+    input.onchange = () => { state.consent[`${at}/${key}`] = input.checked; showChecks(); };
+    row.append(input, document.createTextNode(text));
+    box.append(row);
+  }
+  list.append(box);
+}
 const checkCanvas = document.createElement("canvas");
 
-const FIELD_NAMES = { headline: "Headline", title: "Model name", eyebrow: "Eyebrow", label: "Label above the pills", pills: "Pills", cohostLabel: "Cohost label", cohosts: "Cohost logos", partner: "Partner logo", logo: "DigitalOcean logo" };
+const FIELD_NAMES = { headline: "Headline", title: "Model name", eyebrow: "Eyebrow", label: "Label above the pills", pills: "Pills", cohostLabel: "Cohost label", cohosts: "Cohost logos", partner: "Partner logo", logo: "DigitalOcean logo",
+  body: "Body", quote: "Quote", person: "Attribution", stat: "Stat", statLabel: "Stat label", bars: "Bars", terminal: "Terminal", shot: "Product window" };
 function fieldName(f) {
+  if (f === "partner" && state.template === "customer") return "Customer logo";
   const m = /^speaker(\d)\.(\w+)$/.exec(f);
   return m ? `Speaker ${m[1]} ${{ label: "role", name: "name", title: "title", photo: "photo" }[m[2]]}` : FIELD_NAMES[f] || f;
 }
@@ -584,10 +753,10 @@ function analyze() {
   const notes = pendingNotes.map((n) => ({ ...n, boxes: [] }));
   const add = (fields, level, text, boxes = []) => notes.push({ fields, level, text, boxes });
   for (const b of layoutBoxes) {
-    if (b.kind === "container") continue;
+    if (b.kind === "container" || b.kind === "panel") continue;
     const name = fieldName(b.field);
     if (b.x < -1 || b.y < -1 || b.x + b.w > W + 1 || b.y + b.h > H + 1) add([b.field], b.kind === "text" ? "block" : "warn", `${name}: runs off the edge of the post.`, [b]);
-    else if (b.x < SAFE || b.y < SAFE || b.x + b.w > W - SAFE || b.y + b.h > H - SAFE) add([b.field], "warn", `${name}: crosses the frame line.`, [b]);
+    else if (b.x < SAFE || b.y < SAFE || b.x + b.w > W - SAFE || b.y + b.h > H - SAFE) add([b.field], "warn", `${name}: comes within 30px of the edge.`, [b]);
     const c = b.container;
     if (c && (b.x < c.x - 1 || b.y < c.y - 1 || b.x + b.w > c.x + c.w + 1 || b.y + b.h > c.y + c.h + 1)) add([b.field], "warn", `${name}: runs out of the box.`, [b]);
   }
@@ -602,7 +771,7 @@ function analyze() {
   }
   const fields = variantInfo().fields, marks = [];
   if (fields.includes("cohosts")) state.cohosts.forEach((m) => m.img && marks.push(["cohosts", m]));
-  if (fields.includes("partner") && state.partner.img) marks.push(["partner", state.partner]);
+  if (fields.includes("partner") && slot().img) marks.push(["partner", slot()]);
   for (const [f, m] of marks) {
     const t = toneOf(m.img), who = m.name ? `The ${m.name} logo` : "This logo";
     if (t?.colored > 0.1) add([f], "warn", `${who} has color. Social posts use the white version.`);
@@ -620,7 +789,7 @@ function analyze() {
 function checkKey() {
   const t = state.template;
   return JSON.stringify([t, state.variant[t], W, state.look, state.copy[t], state.cohostLabel, state.cohostScale, state.partnerScale,
-    state.cohosts.map((m) => [m.name, !!m.img]), state.speakers.map((s) => [s.label, s.name, s.title, !!s.img]), [state.partner.name, !!state.partner.img]]);
+    state.cohosts.map((m) => [m.name, !!m.img]), state.speakers.map((s) => [s.label, s.name, s.title, !!s.img]), [state.partner.name, !!state.partner.img], [state.customer.name, !!state.customer.img], !!state.shot]);
 }
 function runChecks() {
   const key = checkKey();
@@ -636,7 +805,7 @@ function runChecks() {
 }
 
 function fieldElement(f) {
-  if (["headline", "eyebrow", "title", "label", "pills", "cohostLabel"].includes(f)) return form.elements[f];
+  if ([...COPY_FIELDS, "cohostLabel"].includes(f)) return form.elements[f];
   if (f === "cohosts") return document.getElementById("cohosts");
   if (f === "partner") return document.getElementById("partnerPreview");
   return form.querySelector(`[data-check="${f}"]`);
@@ -661,8 +830,9 @@ function showChecks() {
       el.insertAdjacentElement("afterend", Object.assign(document.createElement("span"), { className: `fit-msg ${n.level}`, textContent: n.text }));
     }
   }
-  document.getElementById("download").disabled = fitBlocked;
-  document.getElementById("video").disabled = fitBlocked || !!recording;
+  showConsents(list);
+  document.getElementById("download").disabled = fitBlocked || consentMissing;
+  document.getElementById("video").disabled = fitBlocked || consentMissing || !!recording;
   drawOverlay();
 }
 // Outlines the problems on top of the preview. It's a separate canvas, so it never reaches a download.
@@ -826,7 +996,223 @@ const LAYOUTS = {
       drawPills(ctx, pillsOf(copy), pills);
     },
   },
+  product: {
+    shot(ctx, copy) {
+      const last = productHeader(ctx, copy, true);
+      // Square posts let the window run off the bottom; event screens put it on the right.
+      drawWindow(ctx, wide() ? { x: 980, y: 150, w: 850, h: 860 } : { x: 90, y: Math.max(last + 72, 560), w: W - 180, h: H });
+    },
+    terminal(ctx, copy) {
+      const last = productHeader(ctx, copy, false);
+      const lines = (copy.terminal || "").split("\n").map((l) => l.replace(/\s+$/, "")).filter((l) => l);
+      const lh = 48, h = 64 + 44 + Math.max(1, lines.length) * lh + 24;
+      drawTerminal(ctx, wide() ? { x: 980, y: 300, w: 850, h } : { x: 90, y: Math.max(last + 72, 560), w: W - 180, h }, lines, lh);
+    },
+  },
+  customer: {
+    quote(ctx, copy) {
+      // Event screens center the square composition.
+      if (wide()) ctx.translate((W - 1080) / 2, 0);
+      drawHeaderLogo(ctx, 90, 128, 60);
+      label(ctx, copy.eyebrow, 90, 275, { size: k(26, 30), tracking: 0.1, field: "eyebrow", maxWidth: 900 });
+      font(ctx, 400, 150, SANS);
+      ctx.fillStyle = COLOR.cyan;
+      ctx.textAlign = "left";
+      el(ctx, () => ctx.fillText("“", 84, 440));
+      const q = fit(ctx, copy.quote || "", { weight: 400, size: 58, min: 38, maxWidth: 900, maxLines: 6, tracking: -0.01, field: "quote" });
+      ctx.fillStyle = COLOR.ink;
+      const last = drawLines(ctx, q.lines, 90, 470, q.size * 1.2, "left", 0, "quote");
+      attribution(ctx, copy, 90, last + 96);
+    },
+    stat(ctx, copy) {
+      if (wide()) ctx.translate((W - 1080) / 2, 0);
+      drawHeaderLogo(ctx, 90, 128, 60);
+      label(ctx, copy.eyebrow, 90, 275, { size: k(26, 30), tracking: 0.1, field: "eyebrow", maxWidth: 900 });
+      // The stat counts up in videos.
+      // A stat is usually one word ("3,000,000+"), so it shrinks to the width (down to 110px), not by lines.
+      const stat = copy.stat || "";
+      let ss = 200;
+      font(ctx, 400, ss, SANS, ss * -0.02);
+      while (ss > 110 && ctx.measureText(stat).width > 900) font(ctx, 400, (ss -= 4), SANS, ss * -0.02);
+      const sw = ctx.measureText(stat).width;
+      if (sw > 900) note("stat", "warn", `Stat is too wide for this layout. ${cutText(stat, 900 / sw)}`);
+      const sy = 300 + ss * 0.76;
+      build(ctx, BUILD.count, (p) => {
+        font(ctx, 400, ss, SANS, ss * -0.02);
+        ctx.fillStyle = COLOR.cyan;
+        ctx.textAlign = "left";
+        ctx.fillText(countText(stat, p), 90, sy);
+      });
+      font(ctx, 400, ss, SANS, ss * -0.02);
+      regText(ctx, stat, 90, sy, "stat");
+      const l = fit(ctx, copy.statLabel || "", { weight: 400, size: 46, min: 32, maxWidth: 900, maxLines: 2, tracking: -0.01, field: "statLabel" });
+      ctx.fillStyle = COLOR.ink;
+      let last = drawLines(ctx, l.lines, 90, sy + 30 + l.size, l.size * 1.15, "left", 0, "statLabel");
+      last = drawBars(ctx, copy.bars, 90, last + 76, 900);
+      attribution(ctx, copy, 90, Math.max(last + 96, 900));
+    },
+  },
 };
+
+// Logo, eyebrow, headline and (Screenshot) body copy. On event screens they take the left column and the
+// window sits on the right. Returns the last baseline.
+function productHeader(ctx, copy, withBody) {
+  const textW = wide() ? 800 : 900;
+  drawHeaderLogo(ctx, 90, 128, 60);
+  label(ctx, copy.eyebrow, 90, 275, { size: k(26, 30), tracking: 0.1, field: "eyebrow", maxWidth: textW });
+  const { lines, size } = fit(ctx, copy.headline, { weight: 400, size: 68, min: 44, maxWidth: textW, maxLines: wide() ? 4 : 2, tracking: -0.01, field: "headline" });
+  ctx.fillStyle = COLOR.ink;
+  let last = drawLines(ctx, lines, 90, 370, size * 1.12, "left", 0, "headline");
+  if (withBody && copy.body?.trim()) {
+    const b = fit(ctx, copy.body, { weight: 400, size: k(30, 34), min: 26, maxWidth: textW, maxLines: wide() ? 4 : 2, field: "body" });
+    ctx.fillStyle = COLOR.muted;
+    last = drawLines(ctx, b.lines, 90, last + 26 + b.size, b.size * 1.3, "left", 0, "body");
+  }
+  return last;
+}
+
+// The window chrome: a rounded panel, three dots and a cloud.digitalocean.com address. (Kraken only allows
+// DigitalOcean addresses in a product frame.)
+function windowChrome(ctx, x, y, w, h, address) {
+  roundRect(ctx, x, y, w, h, 18);
+  ctx.fillStyle = "rgba(0, 15, 15, 0.94)"; // deep-100
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  ctx.fillStyle = "rgba(229, 236, 235, 0.05)";
+  ctx.fillRect(x, y, w, 64);
+  ctx.restore();
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.arc(x + 34 + i * 26, y + 32, 7, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(229, 236, 235, 0.22)";
+    ctx.fill();
+  }
+  if (address) {
+    const pw = Math.min(440, w - 260);
+    roundRect(ctx, x + (w - pw) / 2, y + 16, pw, 32, 16);
+    ctx.fillStyle = "rgba(229, 236, 235, 0.07)";
+    ctx.fill();
+    font(ctx, 400, 18, MONO);
+    ctx.fillStyle = "rgba(229, 236, 235, 0.7)";
+    ctx.textAlign = "center";
+    ctx.fillText(address, x + w / 2, y + 38);
+  }
+}
+// A product window with the screenshot (or a placeholder interface until one is added), cropped from the top.
+function drawWindow(ctx, { x, y, w, h }) {
+  el(ctx, () => {
+    ctx.save();
+    windowChrome(ctx, x, y, w, h, "cloud.digitalocean.com");
+    roundRect(ctx, x, y + 64, w, h - 64, [0, 0, 18, 18]);
+    ctx.clip();
+    if (state.shot) ctx.drawImage(state.shot, x, y + 64, w, (state.shot.height * w) / state.shot.width);
+    else placeholderUI(ctx, x, y + 64, w, h - 64);
+    ctx.restore();
+    roundRect(ctx, x + 1, y + 1, w - 2, h - 2, 18);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = COLOR.boxLine;
+    ctx.stroke();
+  });
+  // Checked for overlaps only: the window is meant to run off the bottom of square posts.
+  reg(ctx, x, y, w, Math.min(h, H - y), "shot", "panel");
+}
+function placeholderUI(ctx, x, y, w, h) {
+  const tint = (a) => `rgba(229, 236, 235, ${a})`, side = Math.round(w * 0.22), bar = (bx, by, bw, bh, color) => { roundRect(ctx, bx, by, bw, bh, Math.min(8, bh / 2)); ctx.fillStyle = color; ctx.fill(); };
+  ctx.fillStyle = tint(0.03);
+  ctx.fillRect(x, y, side, h);
+  for (let i = 0; i < 7; i++) bar(x + 24, y + 32 + i * 46, side - 48 - (i % 3) * 22, 14, tint(i === 1 ? 0.22 : 0.09));
+  const mx = x + side + 32, mw = w - side - 64, cw = (mw - 32) / 3;
+  bar(mx, y + 32, mw * 0.4, 22, tint(0.16));
+  for (let i = 0; i < 3; i++) {
+    const cx = mx + i * (cw + 16);
+    bar(cx, y + 84, cw, 120, tint(0.05));
+    bar(cx + 20, y + 112, cw * 0.5, 14, tint(0.12));
+    bar(cx + 20, y + 146, cw * 0.7, 30, `rgba(${accentRGB()}, 0.35)`);
+  }
+  for (let r = 0; r < 8; r++) bar(mx, y + 236 + r * 52, mw, 36, tint(r % 2 ? 0.03 : 0.05));
+}
+
+// A terminal window. The first line is the command, typed out letter by letter in videos; the rest is
+// output. Lines too wide for the window are flagged, not cut.
+function drawTerminal(ctx, { x, y, w, h }, lines, lh) {
+  const size = k(26, 28), text = lines.join("\n"), tx = x + 40, ty = y + 64 + 44 + size * 0.8;
+  el(ctx, () => {
+    windowChrome(ctx, x, y, w, h, "");
+    roundRect(ctx, x + 1, y + 1, w - 2, h - 2, 18);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = COLOR.boxLine;
+    ctx.stroke();
+  });
+  container = reg(ctx, x, y, w, h, "window", "container");
+  build(ctx, Math.max(0.6, text.length * BUILD.type), (p) => {
+    const shown = Math.floor(text.length * p);
+    let start = 0;
+    font(ctx, 400, size, MONO);
+    ctx.textAlign = "left";
+    lines.forEach((line, i) => {
+      const by = ty + i * lh, prompt = i === 0 ? "$ " : "", visible = line.slice(0, Math.max(0, shown - start));
+      if (prompt) { ctx.fillStyle = COLOR.cyan; ctx.fillText(prompt, tx, by); }
+      const px = tx + (prompt ? ctx.measureText(prompt).width : 0);
+      ctx.fillStyle = i === 0 ? COLOR.ink : COLOR.muted;
+      ctx.fillText(visible, px, by);
+      if (p < 1 && shown >= start && shown <= start + line.length) { ctx.fillStyle = COLOR.cyan; ctx.fillRect(px + ctx.measureText(visible).width + 2, by - size * 0.78, size * 0.55, size); }
+      start += line.length + 1;
+    });
+  });
+  font(ctx, 400, size, MONO);
+  ctx.textAlign = "left";
+  lines.forEach((line, i) => regText(ctx, (i === 0 ? "$ " : "") + line, tx, ty + i * lh, "terminal"));
+}
+
+// "Label | value" rows as bars that grow in videos. The bar lengths follow the numbers in the values.
+function drawBars(ctx, text, x, y, w) {
+  const rows = (text || "").split("\n").map((l) => l.split("|").map((s) => s.trim())).filter(([a, b]) => a && b);
+  if (!rows.length) return y - 76;
+  const nums = rows.map(([, v]) => parseFloat(v.replace(/[^\d.]/g, "")) || 0), max = Math.max(...nums) || 1, size = k(20, 22), rowH = 74;
+  rows.forEach(([name, value], i) => {
+    const ry = y + i * rowH, top = i === rows.length - 1;
+    font(ctx, 400, size, MONO, size * 0.04);
+    ctx.textAlign = "left";
+    ctx.fillStyle = COLOR.muted;
+    el(ctx, () => ctx.fillText(name.toUpperCase(), x, ry));
+    regText(ctx, name.toUpperCase(), x, ry, "bars");
+    ctx.textAlign = "right";
+    ctx.fillStyle = COLOR.ink;
+    el(ctx, () => ctx.fillText(value, x + w, ry));
+    regText(ctx, value, x + w, ry, "bars");
+    build(ctx, BUILD.bar, (p) => {
+      roundRect(ctx, x, ry + 16, w, 16, 8);
+      ctx.fillStyle = "rgba(229, 236, 235, 0.07)";
+      ctx.fill();
+      roundRect(ctx, x, ry + 16, Math.max(16, ((w * nums[i]) / max) * easeOut(p)), 16, 8);
+      ctx.fillStyle = `rgba(${accentRGB()}, ${top ? 0.95 : 0.45})`;
+      ctx.fill();
+    });
+  });
+  return y + (rows.length - 1) * rowH + 32;
+}
+
+// Name, then title and company, with the customer's logo on the right of the same band.
+function attribution(ctx, copy, x, y) {
+  const [name = "", ...rest] = (copy.person || "").split("\n").map((s) => s.trim()).filter(Boolean);
+  const logo = state.customer, lh = (52 * state.partnerScale) / 100, lw = markWidth(ctx, logo, lh);
+  font(ctx, 400, k(34, 38), SANS, -0.3);
+  ctx.fillStyle = COLOR.ink;
+  ctx.textAlign = "left";
+  el(ctx, () => ctx.fillText(name, x, y));
+  regText(ctx, name, x, y, "person");
+  if (rest.length) {
+    // The title wraps beside the logo; past two lines it's flagged.
+    const title = rest.join(", "), size = k(20, 22), room = 1080 - x * 2 - (lw ? lw + 40 : 0);
+    font(ctx, 400, size, MONO);
+    ctx.fillStyle = COLOR.muted;
+    const lines = wrap(ctx, title, room);
+    if (lines.length > 2) note("person", "warn", `Attribution title needs ${lines.length} lines; this layout fits 2. ${cutText(title, 2 / lines.length)}`);
+    drawLines(ctx, lines, x, y + 44, size * 1.4, "left", 0, "person");
+  }
+  if (logo.img) drawMark(ctx, logo, 1080 - x - lw, y + 6, lh, "partner");
+}
 
 function eventWithSpeakers(ctx, copy, count) {
   // Landscape: everything 1.25× larger, growing from the top-left margin.
@@ -878,10 +1264,11 @@ function draw(canvas, template, variant, t = textTime()) {
   const ctx = canvas.getContext("2d");
   ctx.save();
   drawBackground(ctx);
-  drawFrame(ctx);
+  if (state.atmo === "terrain") drawFrame(ctx);
   ctx.textBaseline = "alphabetic";
   reveal.i = 0;
   reveal.t = t;
+  reveal.end = 0;
   container = null;
   LAYOUTS[template][variant](ctx, state.copy[template]);
   container = null;
@@ -917,6 +1304,10 @@ function applyLook() {
   SANS = FONTS[look].sans;
   MONO = FONTS[look].mono;
   Object.assign(COLOR, PALETTES[look]);
+  if (look === "kraken") {
+    const a = accentRGB();
+    Object.assign(COLOR, { cyan: `rgb(${a})`, pillLine: `rgba(${a}, 0.42)`, boxLine: `rgba(${a}, 0.38)`, divider: `rgba(${a}, 0.36)` });
+  }
   for (const t of Object.values(THEMES)) t.bg = THEME_LOOKS[look].bg;
   Object.assign(THEMES.foam, THEME_LOOKS[look].foam);
   IMG.logo = look === "kraken" ? IMG.logoKraken : IMG.logoOriginal;
@@ -930,7 +1321,7 @@ function loadScript(src) {
 // fixtures.html opens layouts with ?fixture=short|typical|long|over to see how copy of each length fits.
 function applyFixture(f) {
   if (!f) return;
-  for (const t of ["event", "model", "partner"]) Object.assign(state.copy[t], f[t] || {});
+  for (const t of Object.keys(TEMPLATES)) Object.assign(state.copy[t], f[t] || {});
   (f.speakers || []).forEach((s, i) => Object.assign(state.speakers[i], s));
   if (f.cohostLabel) state.cohostLabel = f.cohostLabel;
 }
@@ -952,6 +1343,10 @@ async function imageFromFile(file) {
 const form = document.getElementById("controls");
 const mainCanvas = document.getElementById("main");
 
+// Every copy field in the form; each template uses some of them (TEMPLATES).
+const COPY_FIELDS = ["eyebrow", "title", "headline", "label", "pills", "body", "terminal", "quote", "person", "stat", "statLabel", "bars"];
+// The logo field serves the partner (Partnership) or the customer (Customer story).
+const slot = () => (state.template === "customer" ? state.customer : state.partner);
 const variantInfo = () => TEMPLATES[state.template].variants[state.variant[state.template]];
 
 function syncControls() {
@@ -970,8 +1365,13 @@ function syncControls() {
   }));
   // Show only the fields this layout uses.
   form.querySelectorAll("[data-field]").forEach((el) => { el.hidden = !info.fields.includes(el.dataset.field); });
-  ["eyebrow", "title", "headline", "label", "pills"].forEach((k) => { form.elements[k].value = copy[k] ?? ""; });
-  showLogo(document.getElementById("partnerPreview"), state.partner);
+  COPY_FIELDS.forEach((k) => { form.elements[k].value = copy[k] ?? ""; });
+  showLogo(document.getElementById("partnerPreview"), slot());
+  form.querySelector('fieldset[data-field="partner"] .sect').textContent = t === "customer" ? "Customer logo" : "Partner logo";
+  const shot = document.getElementById("shotPreview");
+  if (!shot.firstChild || shot.firstChild.src !== state.shot?.src) shot.replaceChildren(state.shot ? Object.assign(new Image(), { src: state.shot.src, alt: "Screenshot" }) : Object.assign(document.createElement("span"), { textContent: "Placeholder interface" }));
+  shot.classList.toggle("empty", !state.shot);
+  document.getElementById("musicName").textContent = state.music ? `Track: ${state.music.name}. It fades out at the end.` : "No track yet. Videos get a silent stereo track.";
   for (const k of ["partnerScale", "cohostScale"]) {
     form.elements[k].value = state[k];
     document.getElementById(`${k}Value`).textContent = `${state[k]}%`;
@@ -981,16 +1381,28 @@ function syncControls() {
   form.elements.shade.value = state.shade;
   document.getElementById("seedValue").textContent = state.seed;
   document.getElementById("shadeValue").textContent = `${state.shade}%`;
-  form.querySelectorAll("[data-bg]").forEach((el) => { el.hidden = !el.dataset.bg.split(" ").includes(state.bg); });
+  // Mountain needs the kraken images in atmosphere/; the terrain controls only apply to the terrain.
+  if (state.atmo === "mountain" && !MOUNTAINS.manifest) state.atmo = "glow";
+  document.getElementById("atmoMountain").hidden = !MOUNTAINS.manifest;
+  form.querySelectorAll("[data-bg], [data-atmo]").forEach((el) => {
+    const bgOk = !el.dataset.bg || (state.atmo === "terrain" && el.dataset.bg.split(" ").includes(state.bg));
+    el.hidden = !(bgOk && (!el.dataset.atmo || el.dataset.atmo.split(" ").includes(state.atmo)));
+  });
+  const peaks = mountainsFor(state.theme).length;
+  state.mountain = Math.min(state.mountain, Math.max(1, peaks));
+  form.elements.mountain.max = Math.max(1, peaks);
+  form.elements.mountain.value = state.mountain;
+  document.getElementById("mountainValue").textContent = `${state.mountain} of ${Math.max(1, peaks)}`;
+  document.getElementById("mountainPick").hidden ||= peaks < 2;
   form.elements.speed.value = state.speed;
   document.getElementById("speedValue").textContent = `${state.speed}×`;
   form.elements.clip.value = state.clip;
   document.getElementById("clipValue").textContent = `${state.clip}s`;
   const video = document.getElementById("video");
-  video.hidden = !moving() || !VIDEO.type;
+  video.hidden = !moving() || !(ENCODE || VIDEO.type);
   document.getElementById("replay").hidden = state.textAnim === "none";
-  video.disabled = !!recording || fitBlocked;
-  video.textContent = recording ? `Recording… ${recording.left}s` : `Download ${VIDEO.label}`;
+  video.disabled = !!recording || fitBlocked || consentMissing;
+  video.textContent = recording ? recording.text : `Download ${ENCODE ? "MP4" : VIDEO.label}`;
   animate();
   document.querySelectorAll("#speakers .entry").forEach((el, i) => { el.hidden = i >= (info.speakers || 0); });
   updateCounts();
@@ -1037,7 +1449,7 @@ function textInput(value, placeholder, set) {
 }
 // A logo preview on the post color, or an empty box until a logo is added.
 function showLogo(preview, mark) {
-  if (preview.firstChild?.src === mark.img?.src) return;
+  if (preview.firstChild && preview.firstChild.src === mark.img?.src) return;
   preview.replaceChildren();
   if (mark.img) {
     const img = new Image();
@@ -1100,7 +1512,7 @@ form.querySelectorAll("[data-group] button").forEach((b) => {
     const group = b.closest("[data-group]").dataset.group;
     state[group] = b.dataset.value;
     if (group === "textAnim") textStart = performance.now();
-    if (group === "look") applyLook();
+    if (group === "look" || group === "theme") applyLook();
     if (group === "format") setFormat();
     syncControls();
     render();
@@ -1109,9 +1521,9 @@ form.querySelectorAll("[data-group] button").forEach((b) => {
 form.addEventListener("input", (e) => {
   updateCounts();
   const { name, value } = e.target;
-  if (["eyebrow", "title", "headline", "label", "pills"].includes(name)) state.copy[state.template][name] = value;
+  if (COPY_FIELDS.includes(name)) state.copy[state.template][name] = value;
   else if (name === "cohostLabel") state.cohostLabel = value;
-  else if (["seed", "shade", "speed", "clip", "partnerScale", "cohostScale"].includes(name)) { state[name] = +value; syncControls(); }
+  else if (["seed", "shade", "speed", "clip", "partnerScale", "cohostScale", "mountain"].includes(name)) { state[name] = +value; syncControls(); }
   else return;
   render();
 });
@@ -1120,16 +1532,33 @@ form.querySelectorAll("[data-image]").forEach((input) => {
     const f = input.files[0];
     if (!f) return;
     const img = await imageFromFile(f);
-    if (input.dataset.image === "partner") { state.partner.img = img; state.partner.name = f.name.replace(/\.[^.]+$/, ""); }
+    if (input.dataset.image === "partner") { const s = slot(); s.img = img; s.name = f.name.replace(/\.[^.]+$/, ""); }
+    if (input.dataset.image === "shot") state.shot = img;
     input.value = "";
     syncControls();
     render();
   });
 });
-form.querySelector('[data-clear="partner"]').onclick = () => { state.partner.img = null; state.partner.name = ""; syncControls(); render(); };
+form.querySelector('[data-clear="partner"]').onclick = () => { const s = slot(); s.img = null; s.name = ""; syncControls(); render(); };
+form.querySelector('[data-clear="shot"]').onclick = () => { state.shot = null; syncControls(); render(); };
+// A music track for videos, decoded once; it loops to the video's length and fades out.
+document.getElementById("musicInput").addEventListener("change", async (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  try {
+    state.music = { name: f.name, buffer: await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await f.arrayBuffer()) };
+  } catch {
+    state.music = null;
+    document.getElementById("musicName").textContent = "That file couldn't be read as audio. Try an MP3, WAV or M4A.";
+    return;
+  }
+  syncControls();
+});
+document.getElementById("musicClear").onclick = () => { state.music = null; syncControls(); };
 document.getElementById("partnerLibrary").onclick = () => chooseLogo((img, name) => {
-  state.partner.img = img;
-  state.partner.name = name;
+  slot().img = img;
+  slot().name = name;
   syncControls();
   render();
 });
@@ -1201,6 +1630,23 @@ function sizeCanvas(c) {
   if (c.width !== W) c.width = W;
   if (c.height !== H) c.height = H;
 }
+// Reads the WebGL terrain frame for animTime back once, so every post draws from the copy. Over the last
+// seconds of the clip the terrain crossfades into the frames just before the start, so the clip loops.
+function updateAnimFrame() {
+  const pass = 320 / state.speed, fade = Math.min(3, state.clip / 4), into = animTime - (state.clip - fade);
+  const frame = (s) => TerrainGL.draw(state.seed, (((s / pass) % 1) + 1) % 1, TERRAIN, W, H, state.motion, THEMES[state.theme], state.style === "outline");
+  const gl = frame(animTime);
+  if (!gl) return;
+  if (animFrame?.width !== W || animFrame?.height !== H) animFrame = Object.assign(document.createElement("canvas"), { width: W, height: H });
+  const fctx = animFrame.getContext("2d");
+  fctx.globalAlpha = 1;
+  fctx.drawImage(gl, 0, 0);
+  if (into > 0) {
+    fctx.globalAlpha = into / fade;
+    fctx.drawImage(frame(animTime - state.clip), 0, 0);
+    fctx.globalAlpha = 1;
+  }
+}
 // The selected layout large, the template's other layouts small beside it; click one to switch.
 let queued = false;
 function render() {
@@ -1208,24 +1654,7 @@ function render() {
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    if (state.bg === "animated") {
-      // Read the WebGL frame back once, then every post draws from the copy. Over the last seconds
-      // of the clip the terrain crossfades into the frames just before the start, so the clip loops.
-      const pass = 320 / state.speed, fade = Math.min(3, state.clip / 4), into = animTime - (state.clip - fade);
-      const frame = (s) => TerrainGL.draw(state.seed, (((s / pass) % 1) + 1) % 1, TERRAIN, W, H, state.motion, THEMES[state.theme], state.style === "outline");
-      const gl = frame(animTime);
-      if (gl) {
-        if (animFrame?.width !== W) animFrame = Object.assign(document.createElement("canvas"), { width: W, height: H });
-        const fctx = animFrame.getContext("2d");
-        fctx.globalAlpha = 1;
-        fctx.drawImage(gl, 0, 0);
-        if (into > 0) {
-          fctx.globalAlpha = into / fade;
-          fctx.drawImage(frame(animTime - state.clip), 0, 0);
-          fctx.globalAlpha = 1;
-        }
-      }
-    }
+    if (terrainMoving()) updateAnimFrame();
     const t = state.template, v = state.variant[t];
     sizeCanvas(mainCanvas);
     draw(mainCanvas, t, v);
@@ -1237,14 +1666,14 @@ function render() {
 // ---- Animation ----
 // While the terrain moves, while the text is entering, or while recording, every frame redraws the posts.
 let animFrame = null, animTime = 0, animStart = 0, animating = false, animFixed = false;
-const moving = () => state.bg === "animated" || state.textAnim !== "none";
-const busy = () => state.bg === "animated" || !!recording || textTime() < revealEnd() + 0.05;
+const moving = () => terrainMoving() || state.textAnim !== "none";
+const busy = () => terrainMoving() || !!recording || textTime() < revealEnd() + 0.05;
 function animate() {
   if (animating || !busy()) return;
   animating = true;
   animStart = performance.now() - animTime * 1000;
   const step = (now) => {
-    if (state.bg === "animated" && !recording && !animFixed) animTime = ((now - animStart) / 1000) % state.clip;
+    if (terrainMoving() && !recording && !animFixed) animTime = ((now - animStart) / 1000) % state.clip;
     render();
     if (busy()) requestAnimationFrame(step);
     else { animating = false; render(); }
@@ -1259,27 +1688,126 @@ const VIDEO = (() => {
   return { type, label: type?.startsWith("video/mp4") ? "MP4" : "WebM", ext: type?.startsWith("video/mp4") ? "mp4" : "webm" };
 })();
 
-// Records in real time from the start: one clip of the moving terrain, which loops seamlessly,
-// or with a still background, a short clip of the text entering.
+// Video export. Where the browser can encode video and audio itself (WebCodecs), every frame is rendered in
+// turn at exactly 30fps into an H.264 MP4 with a stereo AAC track: the social team's delivery spec (1:1,
+// 30fps fixed, H.264, AAC 128kbps or more, under 50MB). Other browsers record the preview in real time.
+const FPS = 30;
+const MUXER_URL = "https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/build/mp4-muxer.js";
+const ENCODE = typeof VideoEncoder !== "undefined" && typeof VideoFrame !== "undefined";
+// One loop of the moving terrain, or with a still background a short clip of everything entering.
+const videoLength = () => (terrainMoving() ? state.clip : Math.max(TEXT_ANIM.clip, Math.ceil(revealEnd() + 2)));
 let recording = null;
+function save(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+}
 document.getElementById("video").onclick = async () => {
-  if (recording || !VIDEO.type || fitBlocked) return;
+  if (recording || fitBlocked || consentMissing) return;
+  if (ENCODE) {
+    try { await encodeVideo(); return; } catch (err) {
+      console.warn("Couldn't encode the video here, recording it instead.", err);
+      recording = null;
+    }
+  }
+  if (VIDEO.type) await recordVideo();
+};
+
+async function encodeVideo() {
+  if (!window.Mp4Muxer) await loadScript(MUXER_URL);
+  const t = state.template, v = state.variant[t], length = videoLength(), frames = Math.round(length * FPS);
+  const vcfg = { codec: "avc1.640028", width: W, height: H, bitrate: 8_000_000, framerate: FPS, avc: { format: "avc" } }; // H.264 High 4.0
+  if (!(await VideoEncoder.isConfigSupported(vcfg)).supported) throw new Error("No H.264 encoder");
+  const acfg = { codec: "mp4a.40.2", sampleRate: 48000, numberOfChannels: 2, bitrate: 160_000 }; // AAC-LC stereo
+  const audio = typeof AudioEncoder !== "undefined" && !!(await AudioEncoder.isConfigSupported(acfg).catch(() => null))?.supported;
+  const target = new Mp4Muxer.ArrayBufferTarget();
+  const muxer = new Mp4Muxer.Muxer({ target, video: { codec: "avc", width: W, height: H, frameRate: FPS }, audio: audio ? { codec: "aac", sampleRate: 48000, numberOfChannels: 2 } : undefined, fastStart: "in-memory" });
+  let failure = null;
+  const encoder = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: (e) => { failure = e; } });
+  encoder.configure(vcfg);
+  const canvas = Object.assign(document.createElement("canvas"), { width: W, height: H }), button = document.getElementById("video"), saved = animTime;
+  recording = { text: "Rendering… 0%" };
+  syncControls();
+  try {
+    for (let n = 0; n < frames; n++) {
+      if (failure) throw failure;
+      const s = n / FPS;
+      if (terrainMoving()) { animTime = s % state.clip; updateAnimFrame(); }
+      draw(canvas, t, v, state.textAnim === "none" ? Infinity : s);
+      const frame = new VideoFrame(canvas, { timestamp: Math.round((n * 1e6) / FPS), duration: Math.round(1e6 / FPS) });
+      encoder.encode(frame, { keyFrame: n % (FPS * 2) === 0 });
+      frame.close();
+      if (encoder.encodeQueueSize > 6) await new Promise((r) => { encoder.addEventListener("dequeue", r, { once: true }); setTimeout(r, 50); });
+      if (n % 10 === 0) {
+        recording.text = `Rendering… ${Math.round((n / frames) * 100)}%`;
+        button.textContent = recording.text;
+        await new Promise((r) => setTimeout(r));
+      }
+    }
+    await encoder.flush();
+    if (failure) throw failure;
+    if (audio) await encodeAudio(muxer, length, acfg);
+    muxer.finalize();
+  } finally {
+    animTime = saved;
+    recording = null;
+    syncControls();
+  }
+  save(new Blob([target.buffer], { type: "video/mp4" }), `${fileName(t, v)}.mp4`);
+}
+
+// The music track looped to the video's length with a 1.5-second fade-out, or silence: social videos
+// always carry a stereo audio track.
+async function encodeAudio(muxer, length, cfg) {
+  const rate = cfg.sampleRate, n = Math.round(length * rate);
+  let buffer;
+  if (state.music) {
+    const off = new OfflineAudioContext(2, n, rate), src = off.createBufferSource(), gain = off.createGain();
+    src.buffer = state.music.buffer;
+    src.loop = true;
+    gain.gain.setValueAtTime(1, Math.max(0, length - 1.5));
+    gain.gain.linearRampToValueAtTime(0, length);
+    src.connect(gain).connect(off.destination);
+    src.start();
+    buffer = await off.startRendering();
+  } else buffer = new AudioBuffer({ length: n, numberOfChannels: 2, sampleRate: rate });
+  let failure = null;
+  const encoder = new AudioEncoder({ output: (chunk, meta) => muxer.addAudioChunk(chunk, meta), error: (e) => { failure = e; } });
+  encoder.configure(cfg);
+  const left = buffer.getChannelData(0), right = buffer.getChannelData(1), block = 4800;
+  for (let i = 0; i < n; i += block) {
+    const len = Math.min(block, n - i), data = new Float32Array(len * 2);
+    data.set(left.subarray(i, i + len), 0);
+    data.set(right.subarray(i, i + len), len);
+    const chunk = new AudioData({ format: "f32-planar", sampleRate: rate, numberOfFrames: len, numberOfChannels: 2, timestamp: Math.round((i * 1e6) / rate), data });
+    encoder.encode(chunk);
+    chunk.close();
+  }
+  await encoder.flush();
+  if (failure) throw failure;
+}
+
+// Records the preview in real time (browsers without WebCodecs): one loop of the moving terrain, or a short
+// clip of everything entering. MP4 where the browser records it, WebM elsewhere; no audio track.
+async function recordVideo() {
   const t = state.template, v = state.variant[t];
-  const length = state.bg === "animated" ? state.clip : Math.max(TEXT_ANIM.clip, Math.ceil(revealEnd() + 2));
+  const length = videoLength();
   const recorder = new MediaRecorder(mainCanvas.captureStream(60), { mimeType: VIDEO.type, videoBitsPerSecond: 10_000_000 });
   const chunks = [];
   recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
   const done = new Promise((resolve) => { recorder.onstop = resolve; });
-  recording = { left: length, begin: performance.now() };
+  recording = { text: `Recording… ${length}s`, begin: performance.now() };
   syncControls();
   recorder.start();
   const begin = recording.begin;
   await new Promise((resolve) => {
     const step = (now) => {
       const elapsed = (now - begin) / 1000;
-      if (state.bg === "animated") animTime = Math.min(elapsed, length) % length;
-      recording.left = Math.max(0, Math.ceil(length - elapsed));
-      document.getElementById("video").textContent = `Recording… ${recording.left}s`;
+      if (terrainMoving()) animTime = Math.min(elapsed, length) % length;
+      recording.text = `Recording… ${Math.max(0, Math.ceil(length - elapsed))}s`;
+      document.getElementById("video").textContent = recording.text;
       if (elapsed >= length) resolve(); else requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
@@ -1289,15 +1817,11 @@ document.getElementById("video").onclick = async () => {
   recording = null;
   animStart = performance.now();
   syncControls();
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob(chunks, { type: VIDEO.type }));
-  a.download = `${fileName(t, v)}.${VIDEO.ext}`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-};
+  save(new Blob(chunks, { type: VIDEO.type }), `${fileName(t, v)}.${VIDEO.ext}`);
+}
 
 document.getElementById("download").onclick = () => {
-  if (fitBlocked) return;
+  if (fitBlocked || consentMissing) return;
   const t = state.template, v = state.variant[t];
   draw(mainCanvas, t, v, Infinity);
   mainCanvas.toBlob((blob) => {
@@ -1322,7 +1846,9 @@ addEventListener("hashchange", () => { fromHash(); syncControls(); render(); });
   if (location.search.includes("bg=generated")) state.bg = "terrain";
   if (location.search.includes("bg=animated")) state.bg = "animated";
   if (location.search.includes("motion=rotate")) state.motion = "rotate";
-  const theme = /[?&]theme=(algae|lilac)/.exec(location.search);
+  const atmo = /[?&]atmo=(terrain|glow|mountain)/.exec(location.search);
+  if (atmo) state.atmo = atmo[1];
+  const theme = /[?&]theme=(algae|lilac|coral|cerulean)/.exec(location.search);
   if (theme) state.theme = theme[1];
   if (location.search.includes("style=filled")) state.style = "filled";
   if (location.search.includes("format=landscape")) state.format = "landscape";
@@ -1341,6 +1867,7 @@ addEventListener("hashchange", () => { fromHash(); syncControls(); render(); });
   IMG.logoOriginal = await svg(LOGOS.digitalocean, 1261, 210);
   IMG.logoKraken = await svg(LOGOS.digitaloceanKraken, 1880, 320);
   applyLook();
+  loadMountains().then(() => { syncControls(); render(); });
   await Promise.all(state.cohosts.filter((m) => m.file).map(async (m) => { m.img = await loadImage(`logos/${m.file}`); m.show(); }));
   state.partner.img = await loadImage(`logos/${state.partner.file}`);
   await Promise.all(["400 40px Inter", "500 40px Inter", "600 40px Inter", "300 40px Inter", '400 20px "IBM Plex Mono"', '400 40px "Special Gothic"', '500 40px "Special Gothic"', '400 20px "Geist Mono"'].map((f) => document.fonts.load(f)));

@@ -23,12 +23,13 @@
 </head>
 <body>
   <h1>Fit fixtures</h1>
-  <p>Every layout with short, typical, long and over-long copy from <code>fixtures.js</code>. "Long" is about the most a layout is meant to hold; "over" goes past it on purpose. Dashed outlines mark problems: red stops downloads, amber is a warning. Add <code>?look=original</code> to check the original style.</p>
+  <p>Every layout with short, typical, long and over-long copy from <code>fixtures.js</code>. "Long" is about the most a layout is meant to hold; "over" goes past it on purpose. Dashed outlines mark problems: red stops downloads, amber is a warning. Add <code>?look=original</code> to check the original style, or <code>?atmo=glow</code> and <code>?theme=coral</code> to try a background and color.</p>
   <div class="wrap"><table id="grid"></table></div>
   <script>
-    const LAYOUTS = [["event", "cohosts"], ["event", "speaker"], ["event", "speakers"], ["model", "list"], ["model", "spotlight"], ["partner", "horizontal"], ["partner", "vertical"], ["partner", "promo"]];
+    const LAYOUTS = [["event", "cohosts"], ["event", "speaker"], ["event", "speakers"], ["model", "list"], ["model", "spotlight"], ["partner", "horizontal"], ["partner", "vertical"], ["partner", "promo"], ["product", "shot"], ["product", "terminal"], ["customer", "quote"], ["customer", "stat"]];
     const LENGTHS = ["short", "typical", "long", "over"];
-    const look = new URLSearchParams(location.search).get("look") === "original" ? "&look=original" : "";
+    const params = new URLSearchParams(location.search);
+    const look = (params.get("look") === "original" ? "&look=original" : "") + (params.get("atmo") ? `&atmo=${params.get("atmo")}` : "") + (params.get("theme") ? `&theme=${params.get("theme")}` : "");
     const grid = document.getElementById("grid");
     const cell = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
     grid.insertRow().append(cell("th", ""), ...LENGTHS.map((l) => cell("th", l)));

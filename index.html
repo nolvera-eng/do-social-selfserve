@@ -12,17 +12,19 @@
 <body>
   <header class="top">
     <h1>Social Templates <b>·</b> DigitalOcean</h1>
-    <p class="sub">Event, model launch and partnership posts. Pick a template and a layout, fill in the copy, download a PNG or a looping video.</p>
+    <p class="sub">Event, model launch, partnership, product launch and customer story posts. Pick a template and a layout, fill in the copy, download a PNG or a looping video.</p>
   </header>
 
   <main class="layout">
     <form class="panel" id="controls">
       <fieldset>
         <legend><span class="sect">Template</span></legend>
-        <div class="segmented" data-group="template">
+        <div class="segmented tight" data-group="template">
           <button type="button" data-value="event">Event</button>
-          <button type="button" data-value="model">Model launch</button>
-          <button type="button" data-value="partner">Partnership</button>
+          <button type="button" data-value="model" title="Model launch">Model</button>
+          <button type="button" data-value="partner" title="Partnership">Partner</button>
+          <button type="button" data-value="product" title="Product launch">Product</button>
+          <button type="button" data-value="customer" title="Customer story">Customer</button>
         </div>
         <label>Layout</label>
         <div class="segmented" id="variants"></div>
@@ -45,6 +47,8 @@
           <button type="button" data-value="foam"><span class="dot" style="--c: #60a5af"></span>Foam</button>
           <button type="button" data-value="algae"><span class="dot" style="--c: #879b42"></span>Algae</button>
           <button type="button" data-value="lilac"><span class="dot" style="--c: #b17ea4"></span>Lilac</button>
+          <button type="button" data-value="coral"><span class="dot" style="--c: #b2543e"></span>Coral</button>
+          <button type="button" data-value="cerulean"><span class="dot" style="--c: #2e85e0"></span>Cerulean</button>
         </div>
       </fieldset>
 
@@ -69,6 +73,41 @@
         <label data-field="pills">Pills <span class="hint">One per line</span>
           <textarea name="pills" rows="4"></textarea>
         </label>
+        <label data-field="body">Body
+          <textarea name="body" rows="2"></textarea>
+          <span class="count" data-count="body"></span>
+        </label>
+        <label data-field="quote">Quote
+          <textarea name="quote" rows="4"></textarea>
+          <span class="count" data-count="quote"></span>
+        </label>
+        <label data-field="stat">Stat <span class="hint">Counts up in videos</span>
+          <input name="stat" type="text">
+        </label>
+        <label data-field="statLabel">Stat label
+          <input name="statLabel" type="text">
+        </label>
+        <label data-field="bars">Bars <span class="hint">Label | value, one per line</span>
+          <textarea name="bars" rows="3"></textarea>
+        </label>
+        <label data-field="person">Attribution <span class="hint">Name, then title</span>
+          <textarea name="person" rows="2"></textarea>
+        </label>
+        <label data-field="terminal">Terminal <span class="hint">First line is the command</span>
+          <textarea name="terminal" rows="4"></textarea>
+        </label>
+      </fieldset>
+
+      <fieldset data-field="shot">
+        <legend><span class="sect">Screenshot</span></legend>
+        <div class="entry">
+          <div class="logo-preview shot-preview" id="shotPreview"></div>
+          <div class="file-row">
+            <label class="btn small file">Upload screenshot<input type="file" accept="image/*" data-image="shot" hidden></label>
+            <button type="button" class="btn ghost small" data-clear="shot">Remove</button>
+          </div>
+          <p class="note">A product screen from cloud.digitalocean.com, cropped from the top.</p>
+        </div>
       </fieldset>
 
       <fieldset data-field="partner">
@@ -104,14 +143,23 @@
 
       <fieldset>
         <legend><span class="sect">Background</span></legend>
-        <div class="segmented" data-group="bg">
+        <div class="segmented" data-group="atmo">
+          <button type="button" data-value="terrain">Terrain</button>
+          <button type="button" data-value="glow">Glow</button>
+          <button type="button" data-value="mountain" id="atmoMountain">Mountain</button>
+        </div>
+        <p class="note" data-atmo="glow mountain">Kraken's gradient, glow and dot grid. The color picks the gradient and the mountain, so they always match.</p>
+        <label data-atmo="mountain" id="mountainPick">Mountain <output id="mountainValue"></output>
+          <input name="mountain" type="range" min="1" max="3" step="1">
+        </label>
+        <div class="segmented" data-group="bg" data-atmo="terrain">
           <button type="button" data-value="terrain">Static</button>
           <button type="button" data-value="animated">Animated</button>
         </div>
         <label data-bg="terrain animated">Terrain <output id="seedValue"></output>
           <input name="seed" type="range" min="1" max="40" step="1">
         </label>
-        <div class="segmented" data-group="style">
+        <div class="segmented" data-group="style" data-atmo="terrain">
           <button type="button" data-value="outline">Outline</button>
           <button type="button" data-value="filled">Filled</button>
         </div>
@@ -139,6 +187,18 @@
         </div>
         <div class="file-row">
           <button type="button" class="btn ghost" id="replay" hidden>Replay</button>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend><span class="sect">Sound</span></legend>
+        <div class="entry">
+          <p class="note" id="musicName"></p>
+          <div class="file-row">
+            <label class="btn small file">Add a music track<input type="file" accept="audio/*" id="musicInput" hidden></label>
+            <button type="button" class="btn ghost small" id="musicClear">Remove</button>
+          </div>
+          <p class="note">The social team needs music on every video. Use a license-cleared track from DODX.</p>
         </div>
       </fieldset>
     </form>

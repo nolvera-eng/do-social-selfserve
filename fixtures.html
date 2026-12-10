@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fit fixtures · Social Templates</title>
+  <style>
+    body { margin: 0; padding: 22px 16px 40px; background: #fafafa; color: #001515; font: 400 13px/1.5 system-ui, -apple-system, sans-serif; }
+    h1 { margin: 0 0 4px; font-size: 18px; font-weight: 600; }
+    p { max-width: 80ch; margin: 0 0 16px; color: #555; }
+    .wrap { overflow-x: auto; }
+    table { border-collapse: separate; border-spacing: 10px; }
+    th { color: #555; font-weight: 500; text-align: left; vertical-align: top; white-space: nowrap; }
+    td { width: 270px; vertical-align: top; }
+    .frame { width: 270px; height: 270px; overflow: hidden; border: 1px solid #e0e0e0; border-radius: 3px; background: #001515; }
+    .frame iframe { width: 1080px; height: 1080px; border: 0; transform: scale(0.25); transform-origin: 0 0; }
+    .sum { margin-top: 6px; font-size: 12px; font-weight: 500; }
+    .sum ul { margin: 4px 0 0; padding-left: 16px; color: #555; font-weight: 400; }
+    .ok { color: #2f8a52; }
+    .warn { color: #8a5600; }
+    .block { color: #a11f1f; }
+  </style>
+</head>
+<body>
+  <h1>Fit fixtures</h1>
+  <p>Every layout with short, typical, long and over-long copy from <code>fixtures.js</code>. "Long" is about the most a layout is meant to hold; "over" goes past it on purpose. Dashed outlines mark problems: red stops downloads, amber is a warning. Add <code>?look=original</code> to check the original style.</p>
+  <div class="wrap"><table id="grid"></table></div>
+  <script>
+    const LAYOUTS = [["event", "cohosts"], ["event", "speaker"], ["event", "speakers"], ["model", "list"], ["model", "spotlight"], ["partner", "horizontal"], ["partner", "vertical"], ["partner", "promo"]];
+    const LENGTHS = ["short", "typical", "long", "over"];
+    const look = new URLSearchParams(location.search).get("look") === "original" ? "&look=original" : "";
+    const grid = document.getElementById("grid");
+    const cell = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+    grid.insertRow().append(cell("th", ""), ...LENGTHS.map((l) => cell("th", l)));
+    for (const [t, v] of LAYOUTS) {
+      const row = grid.insertRow();
+      row.append(cell("th", `${t} / ${v}`));
+      for (const len of LENGTHS) {
+        const td = row.insertCell();
+        const frame = document.createElement("div");
+        frame.className = "frame";
+        const iframe = document.createElement("iframe");
+        iframe.title = `${t} ${v}, ${len} copy`;
+        iframe.src = `index.html?solo&overlay&fixture=${len}${look}#${t}/${v}`;
+        frame.append(iframe);
+        const sum = cell("div", "Checking…");
+        sum.className = "sum";
+        td.append(frame, sum);
+        // Each post publishes window.fitReport once it has rendered and checked itself.
+        const poll = setInterval(() => {
+          const r = iframe.contentWindow?.fitReport;
+          if (!r) return;
+          clearInterval(poll);
+          const warns = r.notes.filter((n) => n.level === "warn").length;
+          sum.className = `sum ${r.blocked ? "block" : warns ? "warn" : "ok"}`;
+          sum.textContent = r.blocked ? "Download blocked" : warns ? `${warns} warning${warns > 1 ? "s" : ""}` : "Fits";
+          if (r.notes.length) {
+            const ul = document.createElement("ul");
+            ul.append(...r.notes.map((n) => cell("li", n.text)));
+            sum.append(ul);
+          }
+        }, 400);
+      }
+    }
+  </script>
+</body>
+</html>

@@ -9,6 +9,11 @@
   --field: #ffffff;
   --accent: #001515;
   --accent-ink: #ffffff;
+  --ok: #2f8a52;
+  --warn: #d98a00;
+  --warn-ink: #8a5600;
+  --block: #d93838;
+  --block-ink: #a11f1f;
   --sans: "Roboto", system-ui, -apple-system, sans-serif;
 }
 
@@ -171,4 +176,26 @@ input[type="range"] { display: block; width: 100%; margin: 6px 0 0; accent-color
 .solo header.top, .solo .panel, .solo .cbar { display: none; }
 .solo .layout, .solo .stage { display: block; padding: 0; }
 .solo .canvas.main { width: 1080px; border: 0; border-radius: 0; }
+.solo .checks { display: none; }
 .solo.landscape .canvas.main { width: 1920px; }
+
+/* Fit checks: the list under the preview, outlined fields, and the overlay on the preview. */
+.view { position: relative; }
+.view canvas.overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.toggle { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: 12px; cursor: pointer; }
+.toggle input { margin: 0; accent-color: var(--accent); }
+.checks { display: grid; gap: 4px; padding: 10px 12px 12px; border-top: 1px solid var(--line); font-size: 12.5px; }
+.checks p { margin: 0; }
+.check { position: relative; padding-left: 16px; color: var(--ink-2); }
+.check::before { content: ""; position: absolute; left: 0; top: 0.5em; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.check.warn::before { background: var(--warn); }
+.check.block::before { background: var(--block); }
+.check-head { font-weight: 500; color: var(--block-ink); }
+.fit-warn { border-color: var(--warn) !important; box-shadow: 0 0 0 1px var(--warn); }
+.fit-block { border-color: var(--block) !important; box-shadow: 0 0 0 1px var(--block); }
+.fit-msg { display: block; margin-top: 4px; color: var(--warn-ink); font-size: 11.5px; line-height: 1.4; }
+.fit-msg.block { color: var(--block-ink); }
+.count { display: block; margin-top: 3px; color: var(--ink-3); font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; }
+.count.over { color: var(--warn-ink); }
+.note { margin: -4px 0 0; color: var(--ink-3); font-size: 11.5px; line-height: 1.45; }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }

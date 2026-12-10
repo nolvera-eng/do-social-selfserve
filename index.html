@@ -6,7 +6,7 @@
   <title>Social Templates · DigitalOcean</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Roboto:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Special+Gothic:wght@400;500&family=Geist+Mono:wght@400;500&family=Roboto:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -28,8 +28,14 @@
         <div class="segmented" id="variants"></div>
         <label>Size</label>
         <div class="segmented" data-group="format">
-          <button type="button" data-value="square">Square</button>
-          <button type="button" data-value="landscape">Landscape</button>
+          <button type="button" data-value="square">Square · social</button>
+          <button type="button" data-value="landscape">Event screen</button>
+        </div>
+        <p class="note">Social posts are square, 1080 × 1080. Event screen is 1920 × 1080, for venue screens and YouTube.</p>
+        <label>Style</label>
+        <div class="segmented" data-group="look">
+          <button type="button" data-value="kraken">Kraken</button>
+          <button type="button" data-value="original">Original</button>
         </div>
       </fieldset>
 
@@ -46,15 +52,19 @@
         <legend><span class="sect">Copy</span></legend>
         <label data-field="eyebrow">Eyebrow
           <input name="eyebrow" type="text">
+          <span class="count" data-count="eyebrow"></span>
         </label>
         <label data-field="title">Model name
           <input name="title" type="text">
+          <span class="count" data-count="title"></span>
         </label>
         <label data-field="headline">Headline <span class="hint">Blank line starts a new paragraph</span>
           <textarea name="headline" rows="4"></textarea>
+          <span class="count" data-count="headline" data-max="72" title="The social team's limit for on-screen text"></span>
         </label>
         <label data-field="label">Label above the pills
           <input name="label" type="text">
+          <span class="count" data-count="label"></span>
         </label>
         <label data-field="pills">Pills <span class="hint">One per line</span>
           <textarea name="pills" rows="4"></textarea>
@@ -137,9 +147,11 @@
       <div class="canvas main">
         <div class="cbar">
           <span class="k" id="mainLabel"></span>
+          <label class="toggle"><input type="checkbox" id="showChecks" checked> Show problems</label>
           <div class="cbar-buttons"><button type="button" class="btn ghost" id="video" hidden>Download video</button><button type="button" class="btn" id="download">Download PNG</button></div>
         </div>
-        <div class="view"><canvas id="main" width="1080" height="1080"></canvas></div>
+        <div class="view"><canvas id="main" width="1080" height="1080"></canvas><canvas id="overlay" class="overlay" width="1080" height="1080" aria-hidden="true"></canvas></div>
+        <div class="checks" id="checks" aria-live="polite"></div>
       </div>
     </section>
   </main>

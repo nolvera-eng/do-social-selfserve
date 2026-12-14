@@ -52,6 +52,10 @@ speaker, and speaker titles wrap to two lines.
 `fixtures.html` shows every layout with short, typical, long and over-long copy (from `fixtures.js`) and lists the
 problems each one has. Open it after changing a layout.
 
+To show how the checks work, open `index.html?fixture=demo#event/speakers`: a two-speaker event post with one of each
+kind of problem. Shorten the eyebrow and Download turns back on; shorten the venue and speaker 1's role and title and
+the warnings clear. The headline counter stays red until the headline is 72 characters or fewer.
+
 ## Run
 
     python3 -m http.server 8020

@@ -30,4 +30,12 @@ window.FIXTURES = {
     speakers: [{ label: "Featured speaker and instructor", name: "Dr. Alexandra Montgomery-Okafor", title: "Principal Solutions Architect, AI Infrastructure and Developer Experience" }, { label: "Featured speaker", name: "Rajagopalan Subramanian", title: "Chief Product and Technology Officer" }],
     cohostLabel: "Cohosted with our ecosystem partners and friends",
   },
+  // One of each kind of problem, for showing the fit checks: index.html?fixture=demo#event/speakers.
+  // The eyebrow runs off the post, the venue pill is too wide and reaches the margin, speaker 1's role runs into
+  // speaker 2's photo, speaker 1's title needs a third line, and the headline is over 72 characters.
+  // Shortening the eyebrow turns Download back on; shortening the rest clears every warning.
+  demo: {
+    event: { eyebrow: "Inference Summit 2026 · Hands-on workshop, demos and happy hour on the roof", headline: "Deploy open-source LLMs on GPU Droplets in under 10 minutes, then stay for drinks with the team", pills: "Wednesday, November 11\n6:00 to 9:00 p.m. PT\nThe Foundry, 140 Pier Street, San Francisco, CA 94107" },
+    speakers: [{ label: "Workshop instructor and host", name: "Alexandra Montgomery-Okafor", title: "Principal Solutions Architect, AI Infrastructure" }, { label: "Featured speaker", name: "Raj Subramanian", title: "VP of Product" }],
+  },
 };

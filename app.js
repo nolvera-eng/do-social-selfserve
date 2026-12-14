@@ -928,10 +928,15 @@ function loadScript(src) {
   return new Promise((resolve, reject) => { const s = document.createElement("script"); s.src = src; s.onload = resolve; s.onerror = reject; document.head.append(s); });
 }
 // fixtures.html opens layouts with ?fixture=short|typical|long|over to see how copy of each length fits.
+// ?fixture=demo#event/speakers opens a post with one of each kind of problem, for showing the fit checks.
 function applyFixture(f) {
   if (!f) return;
   for (const t of ["event", "model", "partner"]) Object.assign(state.copy[t], f[t] || {});
   (f.speakers || []).forEach((s, i) => Object.assign(state.speakers[i], s));
+  // The speaker fields were filled in before the fixture loaded.
+  document.querySelectorAll("#speakers .entry").forEach((box, i) => {
+    box.querySelectorAll('input[type="text"]').forEach((input, j) => { input.value = state.speakers[i][["label", "name", "title"][j]] ?? ""; });
+  });
   if (f.cohostLabel) state.cohostLabel = f.cohostLabel;
 }
 function loadImage(src) {

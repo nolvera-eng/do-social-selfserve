@@ -12,7 +12,7 @@
 <body>
   <header class="top">
     <h1>Social Templates <b>·</b> DigitalOcean</h1>
-    <p class="sub">Event, model launch, partnership, product launch and customer story posts. Pick a template and a layout, fill in the copy, download a PNG or a looping video.</p>
+    <p class="sub">Event, model launch, partnership, product launch, customer story and data chart posts. Pick a template and a layout, fill in the copy, download a PNG or a looping video.</p>
   </header>
 
   <main class="layout">
@@ -21,19 +21,21 @@
         <legend><span class="sect">Template</span></legend>
         <div class="segmented tight" data-group="template">
           <button type="button" data-value="event">Event</button>
-          <button type="button" data-value="model" title="Model launch">Model</button>
-          <button type="button" data-value="partner" title="Partnership">Partner</button>
-          <button type="button" data-value="product" title="Product launch">Product</button>
-          <button type="button" data-value="customer" title="Customer story">Customer</button>
+          <button type="button" data-value="model">Model launch</button>
+          <button type="button" data-value="partner">Partnership</button>
+          <button type="button" data-value="product">Product launch</button>
+          <button type="button" data-value="customer">Customer story</button>
+          <button type="button" data-value="data">Data</button>
         </div>
         <label>Layout</label>
         <div class="segmented" id="variants"></div>
         <label>Size</label>
         <div class="segmented" data-group="format">
-          <button type="button" data-value="square">Square · social</button>
+          <button type="button" data-value="square">Square</button>
+          <button type="button" data-value="wide">Wide</button>
           <button type="button" data-value="landscape">Event screen</button>
         </div>
-        <p class="note">Social posts are square, 1080 × 1080. Event screen is 1920 × 1080, for venue screens and YouTube.</p>
+        <p class="note">Square is 1080 × 1080, the social team's size. Wide is 1200 × 628 (1.91:1), for LinkedIn and Meta single-image posts and ads. Event screen is 1920 × 1080, for venue screens and YouTube.</p>
         <label>Style</label>
         <div class="segmented" data-group="look">
           <button type="button" data-value="kraken">Kraken</button>
@@ -66,6 +68,10 @@
           <textarea name="headline" rows="4"></textarea>
           <span class="count" data-count="headline" data-max="72" title="The social team's limit for on-screen text"></span>
         </label>
+        <label data-field="note">Note <span class="hint">What's measured, under the headline</span>
+          <input name="note" type="text">
+          <span class="count" data-count="note"></span>
+        </label>
         <label data-field="label">Label above the pills
           <input name="label" type="text">
           <span class="count" data-count="label"></span>
@@ -87,8 +93,18 @@
         <label data-field="statLabel">Stat label
           <input name="statLabel" type="text">
         </label>
-        <label data-field="bars">Bars <span class="hint">Label | value, one per line</span>
-          <textarea name="bars" rows="3"></textarea>
+        <label data-field="bars">Bars <span class="hint">Label | value, one per line. Start a row with * to highlight it</span>
+          <textarea name="bars" rows="4"></textarea>
+        </label>
+        <label data-field="axisFrom">Axis starts at <span class="hint">Empty starts at zero</span>
+          <input name="axisFrom" type="text" inputmode="decimal">
+        </label>
+        <label data-field="axisLabel">Axis label <span class="hint">What the bars measure</span>
+          <input name="axisLabel" type="text">
+        </label>
+        <label data-field="source">Source <span class="hint">Where the numbers come from</span>
+          <input name="source" type="text">
+          <span class="count" data-count="source"></span>
         </label>
         <label data-field="person">Attribution <span class="hint">Name, then title</span>
           <textarea name="person" rows="2"></textarea>
@@ -152,25 +168,30 @@
         <label data-atmo="mountain" id="mountainPick">Mountain <output id="mountainValue"></output>
           <input name="mountain" type="range" min="1" max="3" step="1">
         </label>
-        <div class="segmented" data-group="bg" data-atmo="terrain">
+        <div class="segmented" data-group="bg" data-atmo="terrain mountain">
           <button type="button" data-value="terrain">Static</button>
           <button type="button" data-value="animated">Animated</button>
         </div>
-        <label data-bg="terrain animated">Terrain <output id="seedValue"></output>
+        <label data-bg="terrain animated" data-atmo="terrain">Terrain <output id="seedValue"></output>
           <input name="seed" type="range" min="1" max="40" step="1">
         </label>
         <div class="segmented" data-group="style" data-atmo="terrain">
           <button type="button" data-value="outline">Outline</button>
           <button type="button" data-value="filled">Filled</button>
         </div>
-        <div class="segmented" data-group="motion" data-bg="animated">
+        <div class="segmented" data-group="motion" data-bg="animated" data-atmo="terrain">
           <button type="button" data-value="forward">Forward</button>
           <button type="button" data-value="rotate">Rotate</button>
         </div>
-        <label data-bg="animated">Speed <output id="speedValue"></output>
+        <div class="segmented" data-group="mountainMotion" data-bg="animated" data-atmo="mountain">
+          <button type="button" data-value="drift">Drift</button>
+          <button type="button" data-value="scan">Scan</button>
+        </div>
+        <p class="note" data-bg="animated" data-atmo="mountain">Drift moves the camera slowly across the mountain. Scan sweeps a band of the accent color over it. Both loop once per video.</p>
+        <label data-bg="animated" data-atmo="terrain">Speed <output id="speedValue"></output>
           <input name="speed" type="range" min="0.5" max="8" step="0.5">
         </label>
-        <label data-bg="animated">Video length <output id="clipValue"></output>
+        <label data-bg="animated" data-atmo="terrain mountain">Video length <output id="clipValue"></output>
           <input name="clip" type="range" min="5" max="25" step="1">
         </label>
         <label>Shade <output id="shadeValue"></output>

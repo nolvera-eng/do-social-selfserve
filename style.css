@@ -177,7 +177,7 @@ input[type="range"] { display: block; width: 100%; margin: 6px 0 0; accent-color
 .solo .layout, .solo .stage { display: block; padding: 0; }
 .solo .canvas.main { width: 1080px; border: 0; border-radius: 0; }
 .solo .checks { display: none; }
-.solo.landscape .canvas.main { width: 1920px; }
+.solo.landscape .canvas.main { width: var(--post-w, 1920px); }
 
 /* Fit checks: the list under the preview, outlined fields, and the overlay on the preview. */
 .view { position: relative; }
@@ -200,8 +200,10 @@ input[type="range"] { display: block; width: 100%; margin: 6px 0 0; accent-color
 .note { margin: -4px 0 0; color: var(--ink-3); font-size: 11.5px; line-height: 1.45; }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
-/* kraken-extras: five templates in one row, the screenshot preview, and the pre-download confirmations. */
-.segmented.tight button { padding: 6px 2px; font-size: 11.5px; }
+/* kraken-extras: the templates in two rows of three, the screenshot preview, and the pre-download confirmations.
+   The 1px gaps over the line color draw the dividers between buttons. */
+.segmented.tight { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--line); }
+.segmented.tight button { border-left: 0; padding: 7px 4px; }
 .swatches { flex-wrap: wrap; gap: 12px; }
 .shot-preview { height: 96px; padding: 0; overflow: hidden; }
 .shot-preview img { width: 100%; height: 100%; max-height: none; object-fit: cover; object-position: top; }

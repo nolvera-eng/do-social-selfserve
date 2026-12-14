@@ -23,13 +23,13 @@
 </head>
 <body>
   <h1>Fit fixtures</h1>
-  <p>Every layout with short, typical, long and over-long copy from <code>fixtures.js</code>. "Long" is about the most a layout is meant to hold; "over" goes past it on purpose. Dashed outlines mark problems: red stops downloads, amber is a warning. Add <code>?look=original</code> to check the original style, or <code>?atmo=glow</code> and <code>?theme=coral</code> to try a background and color.</p>
+  <p>Every layout with short, typical, long and over-long copy from <code>fixtures.js</code>. "Long" is about the most a layout is meant to hold; "over" goes past it on purpose. Dashed outlines mark problems: red stops downloads, amber is a warning. Add <code>?look=original</code> to check the original style, <code>?atmo=glow</code> and <code>?theme=coral</code> to try a background and color, or <code>?format=wide</code> for another size.</p>
   <div class="wrap"><table id="grid"></table></div>
   <script>
-    const LAYOUTS = [["event", "cohosts"], ["event", "speaker"], ["event", "speakers"], ["model", "list"], ["model", "spotlight"], ["partner", "horizontal"], ["partner", "vertical"], ["partner", "promo"], ["product", "shot"], ["product", "terminal"], ["customer", "quote"], ["customer", "stat"]];
+    const LAYOUTS = [["event", "cohosts"], ["event", "speaker"], ["event", "speakers"], ["model", "list"], ["model", "spotlight"], ["partner", "horizontal"], ["partner", "vertical"], ["partner", "promo"], ["product", "shot"], ["product", "terminal"], ["customer", "quote"], ["customer", "stat"], ["data", "bars"]];
     const LENGTHS = ["short", "typical", "long", "over"];
     const params = new URLSearchParams(location.search);
-    const look = (params.get("look") === "original" ? "&look=original" : "") + (params.get("atmo") ? `&atmo=${params.get("atmo")}` : "") + (params.get("theme") ? `&theme=${params.get("theme")}` : "");
+    const look = (params.get("look") === "original" ? "&look=original" : "") + (params.get("atmo") ? `&atmo=${params.get("atmo")}` : "") + (params.get("theme") ? `&theme=${params.get("theme")}` : "") + (params.get("format") ? `&format=${params.get("format")}` : "");
     const grid = document.getElementById("grid");
     const cell = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
     grid.insertRow().append(cell("th", ""), ...LENGTHS.map((l) => cell("th", l)));
@@ -41,6 +41,10 @@
         const frame = document.createElement("div");
         frame.className = "frame";
         const iframe = document.createElement("iframe");
+        // Wide and Event screen posts are wider than 1080: the frame keeps its width and gets shorter.
+        const postW = { wide: 2064, landscape: 1920 }[params.get("format")] || 1080;
+        Object.assign(iframe.style, { width: `${postW}px`, transform: `scale(${270 / postW})` });
+        frame.style.height = `${Math.round((270 * 1080) / postW)}px`;
         iframe.title = `${t} ${v}, ${len} copy`;
         iframe.src = `index.html?solo&overlay&fixture=${len}${look}#${t}/${v}`;
         frame.append(iframe);
@@ -50,7 +54,7 @@
         // Each post publishes window.fitReport once it has rendered and checked itself.
         const poll = setInterval(() => {
           const r = iframe.contentWindow?.fitReport;
-          if (!r) return;
+          if (!r || r.pending) return;
           clearInterval(poll);
           const warns = r.notes.filter((n) => n.level === "warn").length;
           sum.className = `sum ${r.blocked ? "block" : warns ? "warn" : "ok"}`;

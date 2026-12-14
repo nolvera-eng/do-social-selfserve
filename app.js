@@ -1,9 +1,14 @@
-// Social Templates: draws each layout to a 1080 × 1080 or 1920 × 1080 canvas from the values below.
+// Social Templates: draws each layout to a 1080 × 1080, 2064 × 1080 or 1920 × 1080 canvas from the values below.
 
 // ---- Design values ----
-// Posts are always 1080 tall; landscape posts are wider. Positions are in pixels on that canvas.
+// Posts are always 1080 tall; the other sizes are wider. Positions are in pixels on that canvas.
+// Square is the social team's 1080 × 1080. Wide is the 1.91:1 size LinkedIn and Meta use for single-image posts
+// and ads (kraken's static-ad "wide"): drawn at 2064 × 1080, so every layout keeps its 1080-tall positions, and
+// saved at 1200 × 628. Event screen is 1920 × 1080, for venue screens and YouTube.
 const H = 1080;
-const FORMATS = { square: 1080, landscape: 1920 };
+const FORMATS = { square: 1080, wide: 2064, landscape: 1920 };
+const OUTPUT = { wide: [1200, 628] }; // the size a format is saved at, when it isn't drawn at that size
+const outSize = () => OUTPUT[state.format] || [W, H];
 let W = 1080;
 const wide = () => W > H;
 
@@ -84,6 +89,12 @@ const TEMPLATES = {
       stat: { name: "Stat", fields: ["eyebrow", "stat", "statLabel", "bars", "person", "partner"] },
     },
   },
+  data: {
+    name: "Data",
+    variants: {
+      bars: { name: "Bars", fields: ["eyebrow", "headline", "note", "bars", "axisFrom", "axisLabel", "source"] },
+    },
+  },
 };
 
 // Copy is kept per template, so each layout of a template shows the same post. It's sample copy that makes
@@ -120,11 +131,20 @@ const DEFAULT_COPY = {
     statLabel: "lower inference cost",
     bars: "Before the move | 1×\nOn DigitalOcean | 1.7×",
   },
+  data: {
+    eyebrow: "Benchmark",
+    headline: "Model D answered the most requests correctly.",
+    note: "Share of 500 sample requests answered correctly",
+    bars: "* Model D | 92%\nModel A | 88%\nModel B | 81%\nModel C | 74%",
+    axisFrom: "50%",
+    axisLabel: "Accuracy · the axis starts at 50%",
+    source: "Source: sample data · replace before posting",
+  },
 };
 
 const state = {
   template: "event",
-  variant: { event: "cohosts", model: "list", partner: "horizontal", product: "shot", customer: "quote" },
+  variant: { event: "cohosts", model: "list", partner: "horizontal", product: "shot", customer: "quote", data: "bars" },
   copy: structuredClone(DEFAULT_COPY),
   partner: { name: "Nvidia", file: "nvidia.svg", img: null }, // placeholder until replaced
   partnerScale: 100, // partner logo size, % of the layout's default
@@ -150,11 +170,12 @@ const state = {
   consent: {}, // the pre-download confirmations ticked, per layout
   bg: "terrain",
   theme: "foam",
-  format: "square", // "square" (1080 × 1080) or "landscape" (1920 × 1080)
+  format: "square", // "square" (1080 × 1080), "wide" (1200 × 628) or "landscape" (1920 × 1080, Event screen)
   textAnim: "none", // text entrance: "none", "fade" or "rise"
   style: "outline", // terrain faces: "outline" (background color, lines only) or "filled" (shaded)
   seed: 7,
   motion: "forward", // animated terrain: "forward" or "rotate"
+  mountainMotion: "drift", // animated mountain: "drift" (the camera moves) or "scan" (light sweeps the mesh)
   speed: 2, // animated terrain pace: one full pass takes 320 / speed seconds
   clip: 15, // seconds of video; the animated terrain loops within it
   shade: 0,
@@ -310,7 +331,8 @@ function drawPills(ctx, items, opts) {
         ctx.textAlign = "left";
         ctx.fillText(items[i], px + padX, py + h / 2 + size * 0.36);
       });
-      reg(ctx, px, py, widths[i], h, field);
+      // The pill's own fill sits behind its text, so the scrim and the contrast check leave it out.
+      reg(ctx, px, py, widths[i], h, field).fill = true;
       px += widths[i] + gap;
     });
   });
@@ -568,8 +590,11 @@ const MOUNTAIN_FILTERS = {
   cerulean: "brightness(0.5) sepia(1) hue-rotate(195deg) saturate(0.7)",
 };
 const WARM = new Set(["algae", "coral", "lilac"]);
-const MOUNTAINS = { manifest: null, images: new Map() };
+const MOUNTAINS = { manifest: null, images: new Map(), checked: false };
 const terrainMoving = () => state.atmo === "terrain" && state.bg === "animated";
+const mountainMoving = () => state.atmo === "mountain" && state.bg === "animated" && !!MOUNTAINS.manifest;
+// A moving background (terrain or mountain) keeps the preview running, and its video is one loop of state.clip.
+const bgMoving = () => terrainMoving() || mountainMoving();
 function mountainsFor(theme) {
   const m = MOUNTAINS.manifest;
   if (!m) return [];
@@ -583,8 +608,9 @@ async function loadMountains() {
   } catch {
     MOUNTAINS.manifest = null;
   }
+  MOUNTAINS.checked = true;
 }
-function drawAtmosphere(ctx) {
+function drawAtmosphere(ctx, text) {
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, "#000000");
   g.addColorStop(1, GRADIENTS[state.theme]);
@@ -610,37 +636,203 @@ function drawAtmosphere(ctx) {
     ctx.fillStyle = `rgba(111, 224, 237, ${(0.3 * (1 - y / H)).toFixed(3)})`;
     for (let x = 35; x < W; x += 70) { ctx.beginPath(); ctx.arc(x, y, 1.1, 0, Math.PI * 2); ctx.fill(); }
   }
-  if (state.atmo === "mountain") drawMountain(ctx);
+  if (state.atmo === "mountain") drawMountain(ctx, text);
 }
-function drawMountain(ctx) {
-  const list = mountainsFor(state.theme);
-  if (!list.length) return;
-  const a = list[(state.mountain - 1) % list.length], img = MOUNTAINS.images.get(a.file);
-  if (!img) return;
-  ctx.save();
+// The selected mountain: its image, where it sits, and how it blends in.
+function mountainLayer() {
+  const a = currentMountain(), img = a && MOUNTAINS.images.get(a.file);
+  if (!img) return null;
   if (a.shift) {
     // A v-series mountain: pre-colored, at 75% (50% if it fills the whole height), shifted down by kraken's
     // per-format calibration so the peaks land where they were tuned.
     const h = (W * img.height) / img.width, shift = a.shift[wide() ? "landscape" : "square"] / 100;
-    ctx.globalAlpha = a.fullHeight ? 0.5 : 0.75;
-    ctx.drawImage(img, 0, H - h + h * shift, W, h);
-  } else {
-    // mountain-03: tinted to the gradient's color family and overlaid at 50%.
-    const w = W * (wide() ? 1 : 1.4), h = (w * img.height) / img.width;
-    ctx.filter = MOUNTAIN_FILTERS[state.theme];
-    ctx.globalCompositeOperation = "overlay";
-    ctx.globalAlpha = 0.5;
-    ctx.drawImage(img, (W - w) / 2, H - h * (wide() ? 0.5 : 0.75), w, h);
+    return { img, x: 0, y: H - h + h * shift, w: W, h, alpha: a.fullHeight ? 0.5 : 0.75 };
   }
+  // mountain-03: tinted to the gradient's color family and overlaid at 50%.
+  const w = W * (wide() ? 1 : 1.4), h = (w * img.height) / img.width;
+  return { img: tintedMountain(img, w, h), x: (W - w) / 2, y: H - h * (wide() ? 0.5 : 0.75), w, h, alpha: 0.5, blend: "overlay" };
+}
+// mountain-03 is a large SVG, so it's tinted and rasterized once per color and size, not on every frame.
+const tintCache = new Map();
+function tintedMountain(img, w, h) {
+  const key = `${state.theme}-${Math.round(w)}`;
+  if (!tintCache.has(key)) {
+    const c = Object.assign(document.createElement("canvas"), { width: Math.round(w), height: Math.round(h) }), cx = c.getContext("2d");
+    cx.filter = MOUNTAIN_FILTERS[state.theme];
+    cx.drawImage(img, 0, 0, c.width, c.height);
+    tintCache.set(key, c);
+  }
+  return tintCache.get(key);
+}
+// How far through one loop of the video the animated mountain is, from 0 to 1.
+const loopPhase = () => (((animTime / state.clip) % 1) + 1) % 1;
+// Animated, the mountain moves one way or the other and is back where it started at the end of the loop, so
+// videos loop seamlessly. Drift: the camera slides slowly from side to side and pushes in a little, with the
+// sky held still. Scan: the mountain holds still while a band of the accent color sweeps across its mesh.
+function drawMountain(ctx, text) {
+  const L = mountainLayer();
+  if (!L) return;
+  const motion = mountainMoving() ? state.mountainMotion : null, p = motion ? loopPhase() : 0;
+  ctx.save();
+  if (motion === "drift") {
+    // 8% larger than at rest so the sides never show, pushing in to 12% halfway through the loop.
+    const a = 2 * Math.PI * p, s = 1.08 + (0.04 * (1 - Math.cos(a))) / 2, room = ((s - 1) * W) / 2;
+    ctx.translate(W / 2 + Math.sin(a) * room * 0.85, H);
+    ctx.scale(s, s);
+    ctx.translate(-W / 2, -H);
+  }
+  ctx.globalAlpha = L.alpha;
+  if (L.blend) ctx.globalCompositeOperation = L.blend;
+  ctx.drawImage(L.img, L.x, L.y, L.w, L.h);
+  ctx.restore();
+  if (motion === "scan") drawScan(ctx, L, p, text);
+}
+// A soft band of the accent color, leaning forward, crossing the mountain once per loop. It lights only the
+// mountain's own lines: the band is cut to the mountain's shape on a scratch canvas, then added on top. It
+// never lights the mountain behind the text: the text's shape (textMask) is cut out of it.
+let scanCanvas = null;
+function drawScan(ctx, L, p, text) {
+  if (scanCanvas?.width !== W || scanCanvas?.height !== H) scanCanvas = Object.assign(document.createElement("canvas"), { width: W, height: H });
+  const sx = scanCanvas.getContext("2d"), band = W * 0.36, lean = H * 0.15;
+  sx.globalCompositeOperation = "source-over";
+  sx.clearRect(0, 0, W, H);
+  sx.drawImage(L.img, L.x, L.y, L.w, L.h);
+  sx.globalCompositeOperation = "source-in";
+  // Off the left edge at the start of the loop and off the right edge at the end.
+  const c = -band - lean + p * (W + 2 * (band + lean)), y = H * 0.75, color = accentRGB();
+  const g = sx.createLinearGradient(c - band / 2, y - band / 8, c + band / 2, y + band / 8);
+  [[0, 0], [0.25, 0.2], [0.5, 1], [0.75, 0.2], [1, 0]].forEach(([at, a]) => g.addColorStop(at, `rgba(${color}, ${a})`));
+  sx.fillStyle = g;
+  sx.fillRect(0, 0, W, H);
+  if (text) {
+    sx.globalCompositeOperation = "destination-out";
+    sx.drawImage(textMask(text), 0, 0);
+  }
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = L.blend ? 0.3 : 0.38;
+  ctx.drawImage(scanCanvas, 0, 0);
   ctx.restore();
 }
 
-function drawBackground(ctx) {
-  if (state.atmo !== "terrain") drawAtmosphere(ctx);
+// The background, Shade, and on the bright backgrounds the scrim behind the text. `text` is the post's text
+// layout (textLayout); `t` is the time into the text entrance, so the scrim fades in with the text.
+function drawBackground(ctx, text, t = Infinity) {
+  if (state.atmo !== "terrain") drawAtmosphere(ctx, text);
   else if (terrainMoving() && animFrame) { ctx.drawImage(animFrame, 0, 0); fadeTop(ctx); }
   else ctx.drawImage(terrain(state.seed), 0, 0);
   ctx.fillStyle = `rgba(${THEMES[state.theme].bg.join(", ")}, ${state.shade / 100})`;
   ctx.fillRect(0, 0, W, H);
+  if (text && brightBackground()) {
+    ctx.save();
+    ctx.globalAlpha = SCRIM * Math.min(1, Math.max(0, t / TEXT_ANIM.duration));
+    ctx.drawImage(textMask(text), 0, 0);
+    ctx.restore();
+  }
+}
+
+// ---- Contrast ----
+// Text needs 4.5:1 against what's behind it (WCAG 1.4.3, level AA), or 3:1 if it's large. A 1080-wide post shows
+// at about 390 CSS px in a phone feed (0.36×), so large means 67px or more on the canvas, or 52px if bold.
+const FEED_SCALE = 0.36;
+const contrastNeeded = (b) => (b.px * FEED_SCALE >= 24 || (b.weight >= 700 && b.px * FEED_SCALE >= 18.66) ? 3 : 4.5);
+
+// The v-series mountains and the filled terrain are bright where text sits low on the post. On those, a soft
+// scrim in the canvas color darkens the background just behind the text and logos, and leaves the rest of the
+// background as it is. Text in pills, boxes and windows has its own fill and is left out. The same shape keeps
+// the Scan band off the text.
+const SCRIM = 0.7;
+const currentMountain = () => { const list = mountainsFor(state.theme); return list.length ? list[(state.mountain - 1) % list.length] : null; };
+const brightBackground = () => (state.atmo === "mountain" && !!currentMountain()?.shift) || (state.atmo === "terrain" && state.style === "filled");
+
+// Where the text and logos of a layout sit, with each text's color and size, laid out off screen once per
+// layout and copy (the same pass as the fit checks, without the notes).
+const boxCanvas = document.createElement("canvas");
+let textCache = { key: null };
+function textLayout(t, v) {
+  const key = checkKey(t, v);
+  if (textCache.key === key) return textCache;
+  const saved = { checking, layoutBoxes, pendingNotes, container, i: reveal.i, t: reveal.t, end: reveal.end };
+  checking = true; layoutBoxes = []; pendingNotes = []; container = null;
+  Object.assign(reveal, { i: 0, t: Infinity, end: 0 });
+  sizeCanvas(boxCanvas);
+  const ctx = boxCanvas.getContext("2d");
+  ctx.save();
+  ctx.textBaseline = "alphabetic";
+  try {
+    LAYOUTS[t][v](ctx, state.copy[t]);
+    textCache = { key, boxes: layoutBoxes.filter((b) => (b.kind === "text" || b.kind === "mark") && !b.container && !b.fill), mask: null };
+  } finally {
+    ctx.restore();
+    ({ checking, layoutBoxes, pendingNotes, container } = saved);
+    Object.assign(reveal, { i: saved.i, t: saved.t, end: saved.end });
+  }
+  return textCache;
+}
+// A soft shape around each piece of text and each logo: solid behind it, fading out over about a line.
+function textMask(text) {
+  if (text.mask?.width === W) return text.mask;
+  const m = Object.assign(document.createElement("canvas"), { width: W, height: H }), c = m.getContext("2d");
+  c.fillStyle = `rgb(${THEMES[state.theme].bg.join(", ")})`;
+  for (const b of text.boxes) {
+    const pad = 14 + Math.min(b.h, 80) * 0.5;
+    c.filter = `blur(${Math.round(pad * 0.6)}px)`;
+    c.fillRect(b.x - pad, b.y - pad, b.w + pad * 2, b.h + pad * 2);
+  }
+  return (text.mask = m);
+}
+
+// Contrast of each text against the background behind it: the post drawn without its text (at five moments of
+// the loop when the background moves), compared pixel by pixel under the text's box. A text's contrast is taken
+// against the brightest 5% of what's behind it, so a bright line through a word counts and a stray pixel doesn't.
+const LIN = Array.from({ length: 256 }, (_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+const luminance = (r, g, b) => 0.2126 * LIN[Math.round(r)] + 0.7152 * LIN[Math.round(g)] + 0.0722 * LIN[Math.round(b)];
+function parseColor(s) {
+  if (typeof s !== "string") return null;
+  if (s[0] === "#") return [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16), 1];
+  const m = s.match(/[\d.]+/g)?.map(Number);
+  return m?.length >= 3 ? [m[0], m[1], m[2], m[3] ?? 1] : null;
+}
+function contrastOver(data, b) {
+  const c = parseColor(b.color);
+  if (!c) return null;
+  const a = c[3] * b.alpha, x0 = Math.max(0, Math.floor(b.x)), y0 = Math.max(0, Math.floor(b.y)), x1 = Math.min(W, Math.ceil(b.x + b.w)), y1 = Math.min(H, Math.ceil(b.y + b.h));
+  if (x1 <= x0 || y1 <= y0) return null;
+  const step = Math.max(1, Math.round(Math.sqrt(((x1 - x0) * (y1 - y0)) / 6000))), out = [];
+  for (let y = y0; y < y1; y += step) for (let x = x0; x < x1; x += step) {
+    const i = (y * W + x) * 4, r = data[i], g = data[i + 1], bl = data[i + 2];
+    const lt = luminance(a * c[0] + (1 - a) * r, a * c[1] + (1 - a) * g, a * c[2] + (1 - a) * bl), lb = luminance(r, g, bl);
+    out.push((Math.max(lt, lb) + 0.05) / (Math.min(lt, lb) + 0.05));
+  }
+  out.sort((p, q) => p - q);
+  return out[Math.floor(out.length * 0.05)];
+}
+// The whole post is drawn on it except the text, so photos, logos and panels behind a text count too.
+const contrastCanvas = document.createElement("canvas"), textless = contrastCanvas.getContext("2d", { willReadFrequently: true });
+textless.fillText = () => {};
+function contrastNotes(t, v) {
+  const boxes = textLayout(t, v).boxes.filter((b) => b.kind === "text" && b.color);
+  if (!boxes.length) return [];
+  sizeCanvas(contrastCanvas);
+  const worst = new Map(), was = animTime, moves = bgMoving();
+  for (const p of moves ? [0.1, 0.3, 0.5, 0.7, 0.9] : [null]) {
+    if (p !== null) { animTime = p * state.clip; if (terrainMoving()) updateAnimFrame(); }
+    draw(contrastCanvas, t, v, Infinity);
+    const data = textless.getImageData(0, 0, W, H).data;
+    for (const b of boxes) { const c = contrastOver(data, b); if (c != null) worst.set(b, Math.min(worst.get(b) ?? Infinity, c)); }
+  }
+  if (moves) { animTime = was; if (terrainMoving()) updateAnimFrame(); }
+  const low = new Map();
+  for (const [b, c] of worst) {
+    const need = contrastNeeded(b);
+    if (c >= need) continue;
+    const f = low.get(b.field) || { c, need, boxes: [] };
+    f.c = Math.min(f.c, c); f.need = Math.max(f.need, need); f.boxes.push(b);
+    low.set(b.field, f);
+  }
+  const fix = state.atmo === "glow" ? "Raise Shade, or shorten the copy so it sits higher." : "Raise Shade or switch to Glow.";
+  return [...low].map(([field, f]) => ({ fields: [field], level: "warn", boxes: f.boxes,
+    text: `${fieldName(field)}: low contrast ${moves ? "as the background moves" : "against the background"} (${f.c.toFixed(1)}:1; text this size needs ${f.need}:1). ${fix}` }));
 }
 
 // Four faint hairlines (35% opacity), 30px in from each edge, running the full width and height so they
@@ -668,6 +860,8 @@ function drawFrame(ctx) {
 // of their box, and logos with color or too dark are warnings. Nothing is ever cut to make it fit.
 const SAFE = 30; // the frame line, px from each edge
 let checking = false, container = null, layoutBoxes = [], pendingNotes = [], fitNotes = [], fitBlocked = false, lastCheck = "";
+// Text measured before the fonts arrive is measured again once they have.
+let fontsReady = false;
 let consentMissing = false;
 
 // Before a download the tool asks for what kraken asks for (hard rule 7): that the partner or customer
@@ -676,7 +870,7 @@ function consentsNeeded() {
   const t = state.template, fields = variantInfo().fields, copy = state.copy[t], need = [];
   if ((fields.includes("partner") && slot().img) || (fields.includes("cohosts") && state.cohosts.some((m) => m.img))) need.push(["logos", "The partner or customer has approved using their logo here."]);
   const text = fields.map((f) => copy[f] || "").join(" ");
-  if (t === "customer" || /\d\s*(%|×)|\d+x\b|\$\s?\d|\bfree\b/i.test(text)) need.push(["legal", "Legal has cleared the names, quotes, numbers and prices in this post."]);
+  if (t === "customer" || t === "data" || /\d\s*(%|×)|\d+x\b|\$\s?\d|\bfree\b/i.test(text)) need.push(["legal", "Legal has cleared the names, quotes, numbers and prices in this post."]);
   return need;
 }
 function showConsents(list) {
@@ -697,7 +891,8 @@ function showConsents(list) {
 const checkCanvas = document.createElement("canvas");
 
 const FIELD_NAMES = { headline: "Headline", title: "Model name", eyebrow: "Eyebrow", label: "Label above the pills", pills: "Pills", cohostLabel: "Cohost label", cohosts: "Cohost logos", partner: "Partner logo", logo: "DigitalOcean logo",
-  body: "Body", quote: "Quote", person: "Attribution", stat: "Stat", statLabel: "Stat label", bars: "Bars", terminal: "Terminal", shot: "Product window" };
+  body: "Body", quote: "Quote", person: "Attribution", stat: "Stat", statLabel: "Stat label", bars: "Bars", terminal: "Terminal", shot: "Product window",
+  note: "Note", axisFrom: "Axis start", axisLabel: "Axis label", source: "Source" };
 function fieldName(f) {
   if (f === "partner" && state.template === "customer") return "Customer logo";
   const m = /^speaker(\d)\.(\w+)$/.exec(f);
@@ -719,7 +914,11 @@ function reg(ctx, x, y, w, h, field, kind = "text") {
 function regText(ctx, text, x, y, field) {
   if (!checking || !text) return;
   const m = ctx.measureText(text);
-  reg(ctx, x - m.actualBoundingBoxLeft, y - m.actualBoundingBoxAscent, m.actualBoundingBoxLeft + m.actualBoundingBoxRight, m.actualBoundingBoxAscent + m.actualBoundingBoxDescent, field);
+  const box = reg(ctx, x - m.actualBoundingBoxLeft, y - m.actualBoundingBoxAscent, m.actualBoundingBoxLeft + m.actualBoundingBoxRight, m.actualBoundingBoxAscent + m.actualBoundingBoxDescent, field);
+  // For the contrast check: the text's color and its size on the post. The font reads back like
+  // "500 60px Geist Mono", with the weight left out when it's 400.
+  const t = ctx.getTransform(), size = +(/([\d.]+)px/.exec(ctx.font)?.[1] || 16), w = /\b(\d{3})\b|\bbold\b/.exec(ctx.font);
+  Object.assign(box, { color: ctx.fillStyle, alpha: ctx.globalAlpha, px: size * Math.hypot(t.a, t.b), weight: w ? (w[1] ? +w[1] : 700) : 400 });
 }
 
 // How much of a logo is colored or dark, from a small copy of it. Social posts need white logos.
@@ -786,13 +985,29 @@ function analyze() {
   return [...seen.values()].sort((a, b) => (a.level === "block" ? 0 : 1) - (b.level === "block" ? 0 : 1));
 }
 
-function checkKey() {
-  const t = state.template;
-  return JSON.stringify([t, state.variant[t], W, state.look, state.copy[t], state.cohostLabel, state.cohostScale, state.partnerScale,
+// Everything the layout of a post depends on.
+function checkKey(t = state.template, v = state.variant[t]) {
+  return JSON.stringify([t, v, W, state.look, fontsReady, state.copy[t], state.cohostLabel, state.cohostScale, state.partnerScale,
     state.cohosts.map((m) => [m.name, !!m.img]), state.speakers.map((s) => [s.label, s.name, s.title, !!s.img]), [state.partner.name, !!state.partner.img], [state.customer.name, !!state.customer.img], !!state.shot]);
 }
+// Everything the background behind the text depends on.
+const backgroundKey = () => JSON.stringify([state.atmo, state.bg, state.style, state.theme, state.mountain, state.shade, state.seed, state.motion, state.mountainMotion, state.speed, state.clip, !!MOUNTAINS.manifest]);
+let layoutNotes = [], lowContrast = [], lastContrast = "", contrastDone = "", contrastTimer = 0;
 function runChecks() {
-  const key = checkKey();
+  const key = checkKey(), bgKey = key + backgroundKey();
+  // The contrast check draws the background up to five times, so it waits until the controls have been still
+  // for a moment. Its notes are warnings: they never turn downloads off.
+  if (bgKey !== lastContrast) {
+    lastContrast = bgKey;
+    if (window.fitReport) window.fitReport.pending = true;
+    clearTimeout(contrastTimer);
+    contrastTimer = setTimeout(() => {
+      lowContrast = contrastNotes(state.template, state.variant[state.template]);
+      contrastDone = bgKey;
+      fitNotes = [...layoutNotes, ...lowContrast];
+      showChecks();
+    }, 150);
+  }
   if (key === lastCheck) return;
   lastCheck = key;
   layoutBoxes = [];
@@ -800,7 +1015,9 @@ function runChecks() {
   sizeCanvas(checkCanvas);
   checking = true;
   try { draw(checkCanvas, state.template, state.variant[state.template], Infinity); } finally { checking = false; }
-  fitNotes = analyze();
+  layoutNotes = analyze();
+  // Until the contrast check runs again, the last one's notes stay up, so the list doesn't flicker while typing.
+  fitNotes = [...layoutNotes, ...lowContrast];
   showChecks();
 }
 
@@ -812,7 +1029,8 @@ function fieldElement(f) {
 }
 function showChecks() {
   fitBlocked = fitNotes.some((n) => n.level === "block");
-  window.fitReport = { blocked: fitBlocked, notes: fitNotes.map(({ fields, level, text }) => ({ fields, level, text })) };
+  // `pending` until the fonts are in and the contrast check has run for what's on screen (fixtures.html waits).
+  window.fitReport = { blocked: fitBlocked, pending: !fontsReady || contrastDone !== lastContrast, notes: fitNotes.map(({ fields, level, text }) => ({ fields, level, text })) };
   const list = document.getElementById("checks");
   if (list) {
     const line = (className, textContent) => Object.assign(document.createElement("p"), { className, textContent });
@@ -888,7 +1106,9 @@ const LAYOUTS = {
         if (!marks.length) return bottom;
         // The cohosts follow the pills, so they move up with a short headline and down with a long one.
         const ly = bottom + 130;
-        label(ctx, state.cohostLabel, W / 2, ly, { size: k(24, 28), tracking: 0.06, align: "center", field: "cohostLabel", maxWidth: room });
+        // Small labels low on the post are set in text/primary, not the accent: the accent falls below 4.5:1
+        // over the brighter backgrounds (see "Contrast").
+        label(ctx, state.cohostLabel, W / 2, ly, { size: k(24, 28), tracking: 0.06, align: "center", color: COLOR.ink, field: "cohostLabel", maxWidth: room });
         // Logos share one row; they get smaller if there are many.
         let h = 46 * state.cohostScale / 100, total;
         const gap = 64;
@@ -1000,13 +1220,13 @@ const LAYOUTS = {
     shot(ctx, copy) {
       const last = productHeader(ctx, copy, true);
       // Square posts let the window run off the bottom; event screens put it on the right.
-      drawWindow(ctx, wide() ? { x: 980, y: 150, w: 850, h: 860 } : { x: 90, y: Math.max(last + 72, 560), w: W - 180, h: H });
+      drawWindow(ctx, wide() ? { x: W - 940, y: 150, w: 850, h: 860 } : { x: 90, y: Math.max(last + 72, 560), w: W - 180, h: H });
     },
     terminal(ctx, copy) {
       const last = productHeader(ctx, copy, false);
       const lines = (copy.terminal || "").split("\n").map((l) => l.replace(/\s+$/, "")).filter((l) => l);
       const lh = 48, h = 64 + 44 + Math.max(1, lines.length) * lh + 24;
-      drawTerminal(ctx, wide() ? { x: 980, y: 300, w: 850, h } : { x: 90, y: Math.max(last + 72, 560), w: W - 180, h }, lines, lh);
+      drawTerminal(ctx, wide() ? { x: W - 940, y: 300, w: 850, h } : { x: 90, y: Math.max(last + 72, 560), w: W - 180, h }, lines, lh);
     },
   },
   customer: {
@@ -1051,6 +1271,9 @@ const LAYOUTS = {
       last = drawBars(ctx, copy.bars, 90, last + 76, 900);
       attribution(ctx, copy, 90, Math.max(last + 96, 900));
     },
+  },
+  data: {
+    bars(ctx, copy) { dataBars(ctx, copy); },
   },
 };
 
@@ -1165,13 +1388,22 @@ function drawTerminal(ctx, { x, y, w, h }, lines, lh) {
   lines.forEach((line, i) => regText(ctx, (i === 0 ? "$ " : "") + line, tx, ty + i * lh, "terminal"));
 }
 
-// "Label | value" rows as bars that grow in videos. The bar lengths follow the numbers in the values.
+// "Label | value" rows, one per line. A row that starts with * is highlighted: it's the one the post is about.
+function parseBars(text) {
+  return (text || "").split("\n").map((line) => {
+    const hi = /^\s*\*/.test(line), [label = "", value = ""] = line.replace(/^\s*\*\s*/, "").split("|").map((s) => s.trim());
+    return { label, value, hi, num: parseFloat(value.replace(/[^\d.-]/g, "")) };
+  }).filter((r) => r.label && r.value);
+}
+
+// "Label | value" rows as bars that grow in videos. The bar lengths follow the numbers in the values. The rows
+// marked with * are highlighted, or the last row if none is.
 function drawBars(ctx, text, x, y, w) {
-  const rows = (text || "").split("\n").map((l) => l.split("|").map((s) => s.trim())).filter(([a, b]) => a && b);
+  const rows = parseBars(text), starred = rows.some((r) => r.hi);
   if (!rows.length) return y - 76;
-  const nums = rows.map(([, v]) => parseFloat(v.replace(/[^\d.]/g, "")) || 0), max = Math.max(...nums) || 1, size = k(20, 22), rowH = 74;
-  rows.forEach(([name, value], i) => {
-    const ry = y + i * rowH, top = i === rows.length - 1;
+  const nums = rows.map((r) => r.num || 0), max = Math.max(...nums) || 1, size = k(20, 22), rowH = 74;
+  rows.forEach(({ label: name, value, hi }, i) => {
+    const ry = y + i * rowH, top = starred ? hi : i === rows.length - 1;
     font(ctx, 400, size, MONO, size * 0.04);
     ctx.textAlign = "left";
     ctx.fillStyle = COLOR.muted;
@@ -1191,6 +1423,135 @@ function drawBars(ctx, text, x, y, w) {
     });
   });
   return y + (rows.length - 1) * rowH + 32;
+}
+
+// ---- Charts ----
+// Data · Bars: a headline, an optional note on what's measured, then one bar per row with its label above and
+// its value at the end. Bars marked with * take the accent and the rest are muted, so the bar the post is
+// about stands out. Without an axis the longest bar runs the full width. An axis appears when it starts above
+// zero or has a label: round-number ticks with dotted lines, and the label under them, so a chart that doesn't
+// start at zero says so. The source sits at the bottom. In videos the bars grow and the values count up.
+// Muted bars are solid (text/default at 42% over the canvas), so the background never shows through them.
+const BAR_MUTED = "rgb(96, 109, 109)";
+// A step of 1, 2, 2.5 or 5 times a power of ten, so axis ticks land on round numbers.
+function niceStep(x) {
+  const e = 10 ** Math.floor(Math.log10(x)), f = x / e;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * e;
+}
+// What surrounds a value's number ("$#", "#%", "#×"), so the ticks can wear it and mixed units can be caught.
+const unitOf = (v) => v.replace(/[\d.,]+/, "#").replace(/[~≈\s]/g, "").replace(/x$/i, "×");
+function dataBars(ctx, copy) {
+  const mx = 90, textW = wide() ? 760 : 900, rows = parseBars(copy.bars), small = k(18, 20);
+  drawHeaderLogo(ctx, mx, 128, 60);
+  const eyebrow = !!copy.eyebrow?.trim();
+  if (eyebrow) label(ctx, copy.eyebrow, mx, 275, { size: k(26, 30), tracking: 0.1, field: "eyebrow", maxWidth: textW });
+  // One sentence, on two lines at most, like the feed's chart posts; it shrinks before it's flagged, which
+  // leaves the chart its room.
+  const head = fit(ctx, copy.headline || "", { weight: 400, size: 64, min: 44, maxWidth: textW, maxLines: 2, tracking: -0.01, field: "headline" });
+  ctx.fillStyle = COLOR.ink;
+  let last = drawLines(ctx, head.lines, mx, eyebrow ? 370 : 300, head.size * 1.15, "left", 0, "headline");
+  if (copy.note?.trim()) {
+    const ns = k(22, 24);
+    font(ctx, 400, ns, MONO);
+    ctx.fillStyle = COLOR.muted;
+    const lines = wrap(ctx, copy.note, textW);
+    if (lines.length > 2) note("note", "warn", `Note needs ${lines.length} lines; this layout fits 2. ${cutText(copy.note, 2 / lines.length)}`);
+    last = drawLines(ctx, lines, mx, last + 26 + ns * 1.4, ns * 1.4, "left", 0, "note");
+  }
+
+  // The source, at the bottom. Every chart needs one.
+  const source = copy.source?.trim(), sy = H - 84;
+  if (source) {
+    font(ctx, 400, small, MONO);
+    ctx.fillStyle = COLOR.muted;
+    ctx.textAlign = "left";
+    el(ctx, () => ctx.fillText(source, mx, sy));
+    regText(ctx, source, mx, sy, "source");
+    const sw = ctx.measureText(source).width;
+    if (sw > W - mx * 2) note("source", "warn", `Source is too long for one line. ${cutText(source, (W - mx * 2) / sw)}`);
+  } else note("source", "warn", "Source is empty. Say where the numbers come from, like “Source: internal benchmark, Nov 2026”.");
+
+  if (!rows.length) { note("bars", "warn", "Bars: add one row per bar, as Label | value."); return; }
+  rows.filter((r) => !Number.isFinite(r.num)).forEach((r) => note("bars", "warn", `Bars: “${r.label}” has no number in its value.`));
+  if (!rows.some((r) => r.hi)) note("bars", "warn", "Bars: no row is highlighted. Start the row the post is about with *.");
+  const units = [...new Set(rows.map((r) => unitOf(r.value)))];
+  if (units.length > 1) note("bars", "warn", `Bars: the values mix units (${units.map((u) => u.replace("#", "") || "plain numbers").join(", ")}). Use one unit so the bars compare.`);
+
+  // The scale: from the axis start (zero unless set) to the largest value, or to a round number past it.
+  const fromText = String(copy.axisFrom ?? "").trim(), from = fromText ? parseFloat(fromText.replace(/[^\d.-]/g, "")) : 0;
+  const lo = Number.isFinite(from) ? from : 0, axisText = copy.axisLabel?.trim(), axis = lo !== 0 || !!axisText;
+  if (lo !== 0 && !axisText) note("axisLabel", "warn", `Axis label is empty. The bars start at ${fromText}, not zero: say what they measure, so the differences don't look bigger than they are.`);
+  rows.filter((r) => r.num < lo).forEach((r) => note("axisFrom", "warn", `Axis start: “${r.label}” (${r.value}) is below where the axis starts.`));
+  const max = Math.max(...rows.map((r) => r.num).filter(Number.isFinite));
+  let hi = max > lo ? max : lo + 1, step = 0;
+  if (axis) { step = niceStep((hi - lo) / 2); hi = lo + Math.max(1, Math.ceil((hi - lo) / step - 1e-9)) * step; }
+
+  // Rows share the room between the text above and the axis and source below, 64 to 110px apart.
+  const ls = k(20, 22), vs = k(22, 24), barH = 22, rowH = ls + 10 + barH, n = rows.length;
+  font(ctx, 400, vs, MONO);
+  const valueW = Math.max(...rows.map((r) => ctx.measureText(r.value).width)) + 18;
+  const cx = wide() ? W - 940 : mx, cw = wide() ? 850 : W - mx * 2, barW = cw - valueW;
+  const floor = (source ? sy - 40 : H - 90) - (axis ? (axisText ? 62 : 32) : 0), start = wide() ? 300 : last + 64;
+  const pitch = n > 1 ? Math.min(110, Math.max(rowH + 10, (floor - start - rowH) / (n - 1))) : 0;
+  if (n > 1 && (floor - start - rowH) / (n - 1) < rowH + 10) note("bars", "warn", `Bars: ${n} rows don't fit at a readable size with this headline. Keep the rows that make the point, or shorten the text above.`);
+  const top = wide() ? start + Math.max(0, (floor - start - rowH - (n - 1) * pitch) / 2) : start, bottom = top + (n - 1) * pitch + rowH;
+  const xOf = (v) => cx + Math.max(0, Math.min(1, (v - lo) / (hi - lo))) * barW;
+
+  if (axis) {
+    const ticks = [];
+    for (let v = lo; v <= hi + step * 1e-6; v += step) ticks.push(v);
+    const dec = Math.max(...[step, lo].map((x) => (String(+x.toFixed(6)).split(".")[1] || "").length)), unit = units[0] || "#";
+    el(ctx, () => {
+      ctx.save();
+      ctx.strokeStyle = "rgba(229, 236, 235, 0.32)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([3, 7]);
+      for (const v of ticks) { const x = Math.round(xOf(v)) + 0.5; ctx.beginPath(); ctx.moveTo(x, top - 6); ctx.lineTo(x, bottom + 8); ctx.stroke(); }
+      ctx.restore();
+    });
+    // Tick labels are tiny, so they're text/primary: the Original style's muted text is translucent.
+    font(ctx, 400, small, MONO);
+    ctx.fillStyle = COLOR.ink;
+    ticks.forEach((v, i) => {
+      const text = unit.replace("#", v.toFixed(dec)), x = xOf(v);
+      ctx.textAlign = i === 0 ? "left" : "center";
+      el(ctx, () => ctx.fillText(text, x, bottom + 32));
+      regText(ctx, text, x, bottom + 32, "axisFrom");
+    });
+    if (axisText) {
+      ctx.textAlign = "left";
+      el(ctx, () => ctx.fillText(axisText, cx, bottom + 62));
+      regText(ctx, axisText, cx, bottom + 62, "axisLabel");
+    }
+  }
+
+  rows.forEach((r, i) => {
+    const ry = top + i * pitch, base = ry + ls * 0.8, by = ry + ls + 10, vy = by + barH / 2 + vs * 0.36;
+    const end = Number.isFinite(r.num) ? xOf(r.num) : cx, valueColor = r.hi ? COLOR.ink : COLOR.muted;
+    font(ctx, 400, ls, MONO);
+    ctx.textAlign = "left";
+    // The bar carries the highlight; the label stays text/primary, since small accent text can fall below 4.5:1.
+    ctx.fillStyle = r.hi ? COLOR.ink : COLOR.muted;
+    el(ctx, () => ctx.fillText(r.label, cx, base));
+    regText(ctx, r.label, cx, base, "bars");
+    const lw = ctx.measureText(r.label).width;
+    if (lw > cw) note("bars", "warn", `Bars: the label “${r.label}” is too long. ${cutText(r.label, cw / lw)}`);
+    build(ctx, BUILD.bar, (p) => {
+      const x1 = cx + Math.max(6, (end - cx) * easeOut(p));
+      roundRect(ctx, cx, by, x1 - cx, barH, 3);
+      ctx.fillStyle = r.hi ? COLOR.cyan : BAR_MUTED;
+      ctx.fill();
+      font(ctx, 400, vs, MONO);
+      ctx.textAlign = "left";
+      ctx.fillStyle = valueColor;
+      ctx.fillText(countText(r.value, p), x1 + 14, vy);
+    });
+    reg(ctx, cx, by, Math.max(6, end - cx), barH, "bars", "mark");
+    font(ctx, 400, vs, MONO);
+    ctx.textAlign = "left";
+    ctx.fillStyle = valueColor;
+    regText(ctx, r.value, Math.max(cx + 6, end) + 14, vy, "bars");
+  });
 }
 
 // Name, then title and company, with the customer's logo on the right of the same band.
@@ -1245,8 +1606,8 @@ function eventWithSpeakers(ctx, copy, count) {
     if (names.length > 2 || names.some((l) => ctx.measureText(l.text).width > nameW)) note(part("name"), "warn", `${fieldName(part("name"))} is too long for this layout. Shorten it or use one speaker.`);
     const nameLH = ns * 1.05;
     const lastName = top + 103 + (names.length > 1 ? 12 : 0), firstName = lastName - nameLH * (names.length - 1);
-    // The role sits just above the first line of the name.
-    label(ctx, sp.label, tx, firstName - 46, { size: k(18, 22), tracking: 0.18, field: part("label"), maxWidth: nameW });
+    // The role sits just above the first line of the name, in text/primary like the cohost label.
+    label(ctx, sp.label, tx, firstName - 46, { size: k(18, 22), tracking: 0.18, color: COLOR.ink, field: part("label"), maxWidth: nameW });
     font(ctx, 400, ns, SANS, -ns / 100);
     ctx.fillStyle = COLOR.ink;
     drawLines(ctx, names, tx, firstName, nameLH, "left", 0, part("name"));
@@ -1263,7 +1624,7 @@ function eventWithSpeakers(ctx, copy, count) {
 function draw(canvas, template, variant, t = textTime()) {
   const ctx = canvas.getContext("2d");
   ctx.save();
-  drawBackground(ctx);
+  drawBackground(ctx, textLayout(template, variant), t);
   if (state.atmo === "terrain") drawFrame(ctx);
   ctx.textBaseline = "alphabetic";
   reveal.i = 0;
@@ -1319,10 +1680,15 @@ function loadScript(src) {
   return new Promise((resolve, reject) => { const s = document.createElement("script"); s.src = src; s.onload = resolve; s.onerror = reject; document.head.append(s); });
 }
 // fixtures.html opens layouts with ?fixture=short|typical|long|over to see how copy of each length fits.
+// ?fixture=demo#event/speakers opens a post with one of each kind of problem, for showing the fit checks.
 function applyFixture(f) {
   if (!f) return;
   for (const t of Object.keys(TEMPLATES)) Object.assign(state.copy[t], f[t] || {});
   (f.speakers || []).forEach((s, i) => Object.assign(state.speakers[i], s));
+  // The speaker fields were filled in before the fixture loaded.
+  document.querySelectorAll("#speakers .entry").forEach((box, i) => {
+    box.querySelectorAll('input[type="text"]').forEach((input, j) => { input.value = state.speakers[i][["label", "name", "title"][j]] ?? ""; });
+  });
   if (f.cohostLabel) state.cohostLabel = f.cohostLabel;
 }
 function loadImage(src) {
@@ -1344,7 +1710,7 @@ const form = document.getElementById("controls");
 const mainCanvas = document.getElementById("main");
 
 // Every copy field in the form; each template uses some of them (TEMPLATES).
-const COPY_FIELDS = ["eyebrow", "title", "headline", "label", "pills", "body", "terminal", "quote", "person", "stat", "statLabel", "bars"];
+const COPY_FIELDS = ["eyebrow", "title", "headline", "note", "label", "pills", "body", "terminal", "quote", "person", "stat", "statLabel", "bars", "axisFrom", "axisLabel", "source"];
 // The logo field serves the partner (Partnership) or the customer (Customer story).
 const slot = () => (state.template === "customer" ? state.customer : state.partner);
 const variantInfo = () => TEMPLATES[state.template].variants[state.variant[state.template]];
@@ -1381,11 +1747,13 @@ function syncControls() {
   form.elements.shade.value = state.shade;
   document.getElementById("seedValue").textContent = state.seed;
   document.getElementById("shadeValue").textContent = `${state.shade}%`;
-  // Mountain needs the kraken images in atmosphere/; the terrain controls only apply to the terrain.
-  if (state.atmo === "mountain" && !MOUNTAINS.manifest) state.atmo = "glow";
+  // Mountain needs the kraken images in atmosphere/. Each background shows its own controls (data-atmo),
+  // and the motion controls only show while it's animated (data-bg).
+  // Until the images have loaded (or turned out to be missing), a link that asks for Mountain keeps it.
+  if (state.atmo === "mountain" && MOUNTAINS.checked && !MOUNTAINS.manifest) state.atmo = "glow";
   document.getElementById("atmoMountain").hidden = !MOUNTAINS.manifest;
   form.querySelectorAll("[data-bg], [data-atmo]").forEach((el) => {
-    const bgOk = !el.dataset.bg || (state.atmo === "terrain" && el.dataset.bg.split(" ").includes(state.bg));
+    const bgOk = !el.dataset.bg || el.dataset.bg.split(" ").includes(state.bg);
     el.hidden = !(bgOk && (!el.dataset.atmo || el.dataset.atmo.split(" ").includes(state.atmo)));
   });
   const peaks = mountainsFor(state.theme).length;
@@ -1625,6 +1993,7 @@ document.getElementById("showChecks")?.addEventListener("change", drawOverlay);
 function setFormat() {
   W = FORMATS[state.format];
   document.body.classList.toggle("landscape", wide());
+  document.body.style.setProperty("--post-w", `${W}px`);
 }
 function sizeCanvas(c) {
   if (c.width !== W) c.width = W;
@@ -1658,22 +2027,22 @@ function render() {
     const t = state.template, v = state.variant[t];
     sizeCanvas(mainCanvas);
     draw(mainCanvas, t, v);
-    document.getElementById("mainLabel").innerHTML = `<b>${TEMPLATES[t].name}</b> · ${TEMPLATES[t].variants[v].name} · ${W} × ${H}`;
+    document.getElementById("mainLabel").innerHTML = `<b>${TEMPLATES[t].name}</b> · ${TEMPLATES[t].variants[v].name} · ${outSize().join(" × ")}`;
     runChecks();
   });
 }
 
 // ---- Animation ----
-// While the terrain moves, while the text is entering, or while recording, every frame redraws the posts.
+// While the background moves, while the text is entering, or while recording, every frame redraws the posts.
 let animFrame = null, animTime = 0, animStart = 0, animating = false, animFixed = false;
-const moving = () => terrainMoving() || state.textAnim !== "none";
-const busy = () => terrainMoving() || !!recording || textTime() < revealEnd() + 0.05;
+const moving = () => bgMoving() || state.textAnim !== "none";
+const busy = () => bgMoving() || !!recording || textTime() < revealEnd() + 0.05;
 function animate() {
   if (animating || !busy()) return;
   animating = true;
   animStart = performance.now() - animTime * 1000;
   const step = (now) => {
-    if (terrainMoving() && !recording && !animFixed) animTime = ((now - animStart) / 1000) % state.clip;
+    if (bgMoving() && !recording && !animFixed) animTime = ((now - animStart) / 1000) % state.clip;
     render();
     if (busy()) requestAnimationFrame(step);
     else { animating = false; render(); }
@@ -1694,8 +2063,8 @@ const VIDEO = (() => {
 const FPS = 30;
 const MUXER_URL = "https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/build/mp4-muxer.js";
 const ENCODE = typeof VideoEncoder !== "undefined" && typeof VideoFrame !== "undefined";
-// One loop of the moving terrain, or with a still background a short clip of everything entering.
-const videoLength = () => (terrainMoving() ? state.clip : Math.max(TEXT_ANIM.clip, Math.ceil(revealEnd() + 2)));
+// One loop of the moving background, or with a still background a short clip of everything entering.
+const videoLength = () => (bgMoving() ? state.clip : Math.max(TEXT_ANIM.clip, Math.ceil(revealEnd() + 2)));
 let recording = null;
 function save(blob, name) {
   const a = document.createElement("a");
@@ -1717,13 +2086,13 @@ document.getElementById("video").onclick = async () => {
 
 async function encodeVideo() {
   if (!window.Mp4Muxer) await loadScript(MUXER_URL);
-  const t = state.template, v = state.variant[t], length = videoLength(), frames = Math.round(length * FPS);
-  const vcfg = { codec: "avc1.640028", width: W, height: H, bitrate: 8_000_000, framerate: FPS, avc: { format: "avc" } }; // H.264 High 4.0
+  const t = state.template, v = state.variant[t], length = videoLength(), frames = Math.round(length * FPS), [ow, oh] = outSize();
+  const vcfg = { codec: "avc1.640028", width: ow, height: oh, bitrate: 8_000_000, framerate: FPS, avc: { format: "avc" } }; // H.264 High 4.0
   if (!(await VideoEncoder.isConfigSupported(vcfg)).supported) throw new Error("No H.264 encoder");
   const acfg = { codec: "mp4a.40.2", sampleRate: 48000, numberOfChannels: 2, bitrate: 160_000 }; // AAC-LC stereo
   const audio = typeof AudioEncoder !== "undefined" && !!(await AudioEncoder.isConfigSupported(acfg).catch(() => null))?.supported;
   const target = new Mp4Muxer.ArrayBufferTarget();
-  const muxer = new Mp4Muxer.Muxer({ target, video: { codec: "avc", width: W, height: H, frameRate: FPS }, audio: audio ? { codec: "aac", sampleRate: 48000, numberOfChannels: 2 } : undefined, fastStart: "in-memory" });
+  const muxer = new Mp4Muxer.Muxer({ target, video: { codec: "avc", width: ow, height: oh, frameRate: FPS }, audio: audio ? { codec: "aac", sampleRate: 48000, numberOfChannels: 2 } : undefined, fastStart: "in-memory" });
   let failure = null;
   const encoder = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: (e) => { failure = e; } });
   encoder.configure(vcfg);
@@ -1734,9 +2103,9 @@ async function encodeVideo() {
     for (let n = 0; n < frames; n++) {
       if (failure) throw failure;
       const s = n / FPS;
-      if (terrainMoving()) { animTime = s % state.clip; updateAnimFrame(); }
+      if (bgMoving()) { animTime = s % state.clip; if (terrainMoving()) updateAnimFrame(); }
       draw(canvas, t, v, state.textAnim === "none" ? Infinity : s);
-      const frame = new VideoFrame(canvas, { timestamp: Math.round((n * 1e6) / FPS), duration: Math.round(1e6 / FPS) });
+      const frame = new VideoFrame(resized(canvas, ow, oh), { timestamp: Math.round((n * 1e6) / FPS), duration: Math.round(1e6 / FPS) });
       encoder.encode(frame, { keyFrame: n % (FPS * 2) === 0 });
       frame.close();
       if (encoder.encodeQueueSize > 6) await new Promise((r) => { encoder.addEventListener("dequeue", r, { once: true }); setTimeout(r, 50); });
@@ -1805,7 +2174,7 @@ async function recordVideo() {
   await new Promise((resolve) => {
     const step = (now) => {
       const elapsed = (now - begin) / 1000;
-      if (terrainMoving()) animTime = Math.min(elapsed, length) % length;
+      if (bgMoving()) animTime = Math.min(elapsed, length) % length;
       recording.text = `Recording… ${Math.max(0, Math.ceil(length - elapsed))}s`;
       document.getElementById("video").textContent = recording.text;
       if (elapsed >= length) resolve(); else requestAnimationFrame(step);
@@ -1824,7 +2193,7 @@ document.getElementById("download").onclick = () => {
   if (fitBlocked || consentMissing) return;
   const t = state.template, v = state.variant[t];
   draw(mainCanvas, t, v, Infinity);
-  mainCanvas.toBlob((blob) => {
+  resized(mainCanvas, ...outSize()).toBlob((blob) => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `${fileName(t, v)}.png`;
@@ -1832,7 +2201,17 @@ document.getElementById("download").onclick = () => {
   }, "image/png");
 };
 
-const fileName = (t, v) => `digitalocean-${t}-${v}${wide() ? "-landscape" : ""}`;
+const fileName = (t, v) => `digitalocean-${t}-${v}${{ wide: "-1200x628", landscape: "-landscape" }[state.format] || ""}`;
+// A post at the size it's saved at: the canvas itself, or a copy scaled down to it (Wide).
+let resizeCanvas = null;
+function resized(src, w, h) {
+  if (src.width === w && src.height === h) return src;
+  if (resizeCanvas?.width !== w || resizeCanvas?.height !== h) resizeCanvas = Object.assign(document.createElement("canvas"), { width: w, height: h });
+  const c = resizeCanvas.getContext("2d");
+  c.imageSmoothingQuality = "high";
+  c.drawImage(src, 0, 0, w, h);
+  return resizeCanvas;
+}
 
 // Open a layout directly with #template/layout, like #event/speakers.
 function fromHash() {
@@ -1846,12 +2225,14 @@ addEventListener("hashchange", () => { fromHash(); syncControls(); render(); });
   if (location.search.includes("bg=generated")) state.bg = "terrain";
   if (location.search.includes("bg=animated")) state.bg = "animated";
   if (location.search.includes("motion=rotate")) state.motion = "rotate";
+  if (location.search.includes("mmotion=scan")) state.mountainMotion = "scan";
   const atmo = /[?&]atmo=(terrain|glow|mountain)/.exec(location.search);
   if (atmo) state.atmo = atmo[1];
   const theme = /[?&]theme=(algae|lilac|coral|cerulean)/.exec(location.search);
   if (theme) state.theme = theme[1];
   if (location.search.includes("style=filled")) state.style = "filled";
-  if (location.search.includes("format=landscape")) state.format = "landscape";
+  const format = /[?&]format=(landscape|wide)/.exec(location.search);
+  if (format) state.format = format[1];
   if (location.search.includes("look=original")) state.look = "original";
   setFormat();
   const anim = /[?&]anim=(fade|rise)/.exec(location.search);
@@ -1871,6 +2252,7 @@ addEventListener("hashchange", () => { fromHash(); syncControls(); render(); });
   await Promise.all(state.cohosts.filter((m) => m.file).map(async (m) => { m.img = await loadImage(`logos/${m.file}`); m.show(); }));
   state.partner.img = await loadImage(`logos/${state.partner.file}`);
   await Promise.all(["400 40px Inter", "500 40px Inter", "600 40px Inter", "300 40px Inter", '400 20px "IBM Plex Mono"', '400 40px "Special Gothic"', '500 40px "Special Gothic"', '400 20px "Geist Mono"'].map((f) => document.fonts.load(f)));
+  fontsReady = true;
   syncControls();
   render();
 })();

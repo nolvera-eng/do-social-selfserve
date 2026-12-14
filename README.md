@@ -1,8 +1,15 @@
 # Social Templates: DigitalOcean
 
-A self-serve tool for DigitalOcean social posts: event, model launch, partnership, product launch and
-customer story designs. Pick a template and a layout, fill in the copy, add logos, photos or a screenshot, and
-download a 1080 × 1080 social post, or a 1920 × 1080 version for event screens, as a PNG or a looping video.
+A self-serve tool for DigitalOcean social posts: event, model launch, partnership, product launch,
+customer story and data chart designs. Pick a template and a layout, fill in the copy, add logos, photos or a screenshot, and
+download it as a PNG or a looping video in one of three sizes:
+
+- **Square**, 1080 × 1080: the social team's size for organic posts and videos.
+- **Wide**, 1200 × 628 (1.91:1): LinkedIn and Meta single-image posts and ads, the same "wide" as kraken's
+  static-ad skill. It's drawn at 2064 × 1080 with the Event screen compositions and saved at 1200 × 628.
+- **Event screen**, 1920 × 1080: venue screens and YouTube.
+
+Add `?format=wide` or `?format=landscape` to open in a size.
 
 | Template     | Layouts                               |
 |--------------|---------------------------------------|
@@ -11,6 +18,7 @@ download a 1080 × 1080 social post, or a 1920 × 1080 version for event screens
 | Partnership  | Side by side, Stacked, Promo          |
 | Product launch | Screenshot, Terminal                |
 | Customer story | Quote, Stat                         |
+| Data         | Bars                                  |
 
 Partner, customer and cohost marks are always logos (library logos as placeholders), each with a **Logo size**
 slider (50–150%). For either, **Choose logo** picks one of the
@@ -23,7 +31,14 @@ slowly over it or turns it on a turntable (`terrain-gl.js`, WebGL). Speed sets h
 last seconds of the clip it crossfades into the frames just before the start, so the video loops seamlessly.
 Glow and Mountain follow kraken's layer stack: the page gradient, the radial glow and the 70px dot grid, drawn in
 code from kraken's values, plus (Mountain) a mountain from the kraken library. The mountain images aren't in this
-repo; put them in `atmosphere/` with a `manifest.json` and Mountain turns on.
+repo; put them in `atmosphere/` with a `manifest.json` and Mountain turns on. Animated, the mountain either
+drifts (the camera slides slowly from side to side and pushes in a little) or is scanned (a band of the accent
+color sweeps across its mesh). Either way it moves once per video and ends where it started, so it loops.
+
+The teal and blue mountains and the filled terrain are bright where text sits low on the post. On those, a soft
+scrim in the canvas color darkens the background just behind the text and logos, so small text keeps 4.5:1
+contrast (WCAG AA); the rest of the background stays as it is. The Scan band never passes behind text. **Shade**
+darkens the whole background.
 
 **Color** (Foam, Algae, Lilac, Coral, Cerulean) tints the terrain, picks kraken's gradient and mountain family
 (warm gradients with mountain-03, cool ones with the v-series), and in the kraken style sets the accent color.
@@ -32,6 +47,20 @@ repo; put them in `atmosphere/` with a `manifest.json` and Mountain turns on.
 some pieces keep building after they enter: stats count up, bars grow and terminal commands type out. With the
 animated terrain the video starts with the entrance; with a still background the video is a short clip of it.
 **Replay** plays it again in the preview; the PNG is always the finished post.
+
+## Charts
+
+**Data · Bars** is a chart post like the feed's benchmark explainers: a headline, an optional note on what's
+measured, one bar per row and a source line. Type the rows in **Bars** as `Label | value`, one per line, and start
+the row the post is about with `*`: its bar takes the accent color and the rest are muted. Values keep whatever
+you type around the number (`92%`, `$4.41`, `1.2×`), and in videos the bars grow and the values count up.
+
+Bars start at zero, and the longest one runs the full width. **Axis starts at** begins them somewhere else (like
+`0.50` for a score where 0.50 is chance); the post then shows round-number ticks with dotted lines, and **Axis
+label** says what's measured. The fit checks warn when a chart has no source, no highlighted row, values in mixed
+units, a value below the axis start, an axis that doesn't start at zero without a label, or more rows than fit.
+Data posts always ask for legal's sign-off before download. In **Customer story · Stat** the bars take `*` too;
+without it the last row is highlighted, as before.
 
 ## Video
 
@@ -63,7 +92,13 @@ preview (never in a download).
 
 - Red: text runs off the edge of the post. Downloads stay off until it's fixed.
 - Amber: text needs more lines than the layout holds, something comes within 30px of the edge, two pieces overlap,
-  pills run out of their box, or a logo has color or is too dark to read on the post.
+  pills run out of their box, a logo has color or is too dark to read on the post, or text has too little contrast
+  against the background behind it.
+
+The contrast check compares each text with the post drawn without its text, at five moments of the loop when the
+background moves, against the brightest 5% of the pixels behind it. Text needs 4.5:1, or 3:1 if it's large. A 1080
+post shows at about 390 px wide in a phone feed, so only text 67px or larger on the post (52px bold) counts as large.
+Text in pills, boxes and windows sits on their own fill and isn't checked.
 
 Boxes in Spotlight and Promo grow with their pills, up to the frame. Long speaker names shrink before they reach the next
 speaker, and speaker titles wrap to two lines.
@@ -72,6 +107,10 @@ speaker, and speaker titles wrap to two lines.
 
 `fixtures.html` shows every layout with short, typical, long and over-long copy (from `fixtures.js`) and lists the
 problems each one has. Open it after changing a layout.
+
+To show how the checks work, open `index.html?fixture=demo#event/speakers`: a two-speaker event post with one of each
+kind of problem. Shorten the eyebrow and Download turns back on; shorten the venue and speaker 1's role and title and
+the warnings clear. The headline counter stays red until the headline is 72 characters or fewer.
 
 ## Run
 
